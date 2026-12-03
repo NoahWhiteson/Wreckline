@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#241812">
+  <meta name="description" content="Drive a trophy truck across open dunes in a cinematic side view.">
+  <title>Red Basin | Desert Free Drive</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+  <script type="module" src="./drive.js"></script>
+</head>
+<body>
+  <main id="sim" aria-label="Red Basin desert driving simulator">
+    <div id="viewport"></div>
+    <div class="shade" aria-hidden="true"></div>
+    <header>
+      <div class="brand"><div class="mode"><span></span> DESERT FREE DRIVE</div><h1>RED BASIN</h1></div>
+      <div class="actions">
+        <button id="sound" aria-pressed="false" aria-label="Toggle engine sound" title="Toggle engine sound">Sound off</button>
+        <button id="reset" aria-label="Reset truck" title="Reset truck (R)">Reset</button>
+      </div>
+    </header>
+    <div id="status" class="status" role="status">Loading Red Basin…</div>
+    <footer>
+      <div class="guide" aria-label="Keyboard controls">
+        <span><kbd>W</kbd><kbd>S</kbd> Throttle / brake</span>
+        <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+        <span><kbd>Space</kbd> Handbrake</span>
+      </div>
+      <div class="touch" aria-label="Touch driving controls">
+        <div><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button></div>
+        <div><button data-input="brake" aria-label="Brake or reverse">Brake</button><button class="gas" data-input="gas" aria-label="Accelerate">Gas</button></div>
+      </div>
+      <div class="telemetry" aria-label="Vehicle instruments">
+        <div class="readout"><output id="speed" aria-label="Speed">000</output><div><span id="gear">N</span><small>KM/H</small></div></div>
+        <div class="tach" aria-hidden="true"><div id="rpm"></div></div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

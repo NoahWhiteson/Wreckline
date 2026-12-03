@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#241812">
-  <meta name="description" content="Drive a trophy truck across open dunes in a cinematic side view.">
-  <title>Red Basin | Desert Free Drive</title>
+  <meta name="description" content="Race trophy trucks across open dunes in a cinematic side view.">
+  <title>Red Basin | Desert Sprint</title>
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
   <script type="module" src="./drive.js"></script>
@@ -15,13 +15,19 @@
     <div id="viewport"></div>
     <div class="shade" aria-hidden="true"></div>
     <header>
-      <div class="brand"><div class="mode"><span></span> DESERT FREE DRIVE</div><h1>RED BASIN</h1></div>
+      <div class="brand"><div class="mode"><span></span> DESERT SPRINT</div><h1>RED BASIN</h1></div>
+      <div class="race-hud" aria-label="Race standings">
+        <span><small>PLACE</small><strong id="position">– / 4</strong></span>
+        <span><small>TO FINISH</small><strong id="distance">600 m</strong></span>
+        <div class="race-progress" aria-hidden="true"><i id="race-bar"></i></div>
+      </div>
       <div class="actions">
         <button id="sound" aria-pressed="false" aria-label="Toggle engine sound" title="Toggle engine sound">Sound off</button>
         <button id="reset" aria-label="Reset truck" title="Reset truck (R)">Reset</button>
       </div>
     </header>
     <div id="status" class="status" role="status">Loading Red Basin…</div>
+    <div id="race-message" class="race-message" aria-live="polite" hidden></div>
     <footer>
       <div class="guide" aria-label="Keyboard controls">
         <span><kbd>W</kbd><kbd>S</kbd> Throttle / brake</span>
@@ -35,6 +41,8 @@
       <div class="telemetry" aria-label="Vehicle instruments">
         <div class="readout"><output id="speed" aria-label="Speed">000</output><div><span id="gear">N</span><small>KM/H</small></div></div>
         <div class="tach" aria-hidden="true"><div id="rpm"></div></div>
+        <div class="damage"><small>CONDITION</small><small id="damage">100%</small></div>
+        <div class="damage-progress" aria-hidden="true"><div id="damage-bar"></div></div>
       </div>
     </footer>
   </main>

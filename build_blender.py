@@ -108,6 +108,21 @@ def lettering(text,loc,size,side,mat,parent):
     o.location=loc
     o.rotation_euler=(side*pi/2,0,0 if side>0 else pi)
 
+def spring(name,a,b,r,mat,parent):
+    start,end=Vector(a),Vector(b)
+    axis=(end-start).normalized()
+    side=axis.cross(Vector((0,1,0))).normalized()
+    up=axis.cross(side)
+    rings=[]
+    for i in range(81):
+        t=i/80
+        a=t*pi*13
+        radial=side*cos(a)+up*sin(a)
+        center=start.lerp(end,t)+radial*r
+        rings.append([tuple(center+.016*(radial*cos(j*pi/3)+axis*sin(j*pi/3))) for j in range(6)])
+    o=profile(name,rings,mat,parent)
+    for polygon in o.data.polygons: polygon.use_smooth=True
+
 def arch(xc, side, front, parent):
     rings=[]
     for i in range(17):
@@ -130,31 +145,36 @@ def arch(xc, side, front, parent):
 
 truck=empty("Red Basin truck")
 body=empty("Sprung chassis",parent=truck)
+hood=empty("Hood assembly",parent=body)
+nose=empty("Front bumper assembly",parent=body)
+tailgate=empty("Rear fascia assembly",parent=body)
+doors={s:empty("Left door assembly" if s<0 else "Right door assembly",parent=body) for s in [-1,1]}
 box("Undertray",(0,0,.53),(3.88,1.47,.26),dark,body,.07)
 box("Cab tub",(-.02,0,.83),(1.91,1.62,.49),dark,body,.09)
-box("Tail fascia",(-2.25,0,.86),(.27,1.83,.32),paint,body,.06)
+box("Tail fascia",(-2.25,0,.86),(.27,1.83,.32),paint,tailgate,.06)
 box("Cooler",(-1.74,0,.90),(.55,1.16,.37),dark,body,.035)
-box("Hood crest",(1.62,0,1.29),(1.47,1.55,.29),paint,body,.13,(0,.095,0))
+box("Hood crest",(1.62,0,1.29),(1.47,1.55,.29),paint,hood,.13,(0,.095,0))
 for y,w,m in [(-.23,.123,cream),(.23,.123,cream),(0,.26,ochre)]:
-    box("Hood livery",(1.67,y,1.445),(1.12,w,.012),m,body,.004,(0,.095,0))
+    box("Hood livery",(1.67,y,1.445),(1.12,w,.012),m,hood,.004,(0,.095,0))
 box("Roof",(-.31,0,1.865),(1.13,1.68,.135),paint,body,.047)
 box("Roof stripe",(-.3,0,1.937),(1.02,.37,.012),cream,body,.009)
-box("Grille",(2.38,0,1.035),(.105,1.63,.317),dark,body,.047)
+lettering("47",(-.28,0,1.95),.28,0,dark,body)
+box("Grille",(2.38,0,1.035),(.105,1.63,.317),dark,nose,.047)
 for i in range(10):
-    box("Grille fin",(2.441,(i-4.5)*.125,1.036),(.016,.054,.164),metal,body,.006)
+    box("Grille fin",(2.441,(i-4.5)*.125,1.036),(.016,.054,.164),metal,nose,.006)
 for s in [-1,1]:
     arch(1.48,s,True,body)
     arch(-1.54,s,False,body)
-    box("Door skin",(-.12,s*.878,1.06),(1.38,.13,.51),paint,body,.065)
-    box("Door number plate",(-.13,s*.951,1.071),(.76,.013,.32),cream,body,.015)
-    box("Door stripe",(-.11,s*.954,.88),(1.37,.019,.043),ochre,body,.004)
-    lettering("47",(-.13,s*.969,1.071),.28,-s,dark,body)
-    lettering("RED BASIN",(-.13,s*.969,1.255),.071,-s,cream,body)
+    box("Door skin",(-.12,s*.878,1.06),(1.38,.13,.51),paint,doors[s],.065)
+    box("Door number plate",(-.13,s*.951,1.071),(.76,.013,.32),cream,doors[s],.015)
+    box("Door stripe",(-.11,s*.954,.88),(1.37,.019,.043),ochre,doors[s],.004)
+    lettering("47",(-.13,s*.969,1.071),.28,-s,dark,doors[s])
+    lettering("RED BASIN",(-.13,s*.969,1.255),.071,-s,cream,doors[s])
     box("Flared sill",(-.08,s*.997,.769),(1.58,.132,.095),metal,body,.024)
     box("Mirror",(.527,s*1.029,1.51),(.23,.22,.11),dark,body,.034)
-    box("Tail light",(-2.398,s*.7,.899),(.036,.29,.101),tail,body,.019)
+    box("Tail light",(-2.398,s*.7,.899),(.036,.29,.101),tail,tailgate,.019)
     for y in [.68,.88]:
-        tube("Amber sealed beam",(2.40,s*y,1.143),(2.472,s*y,1.143),.085,lamp,body,20)
+        tube("Amber sealed beam",(2.40,s*y,1.143),(2.472,s*y,1.143),.085,lamp,nose,20)
     side=[(-2.24,s*.85,.81),(-2.14,s*.79,1.6),(-.85,s*.8,1.86),(.25,s*.78,1.88),(.81,s*.87,1.26),(1.82,s*.81,.79)]
     for a,b in zip(side,side[1:]):
         tube("Main roll cage",a,b,.039,metal,body)
@@ -169,16 +189,22 @@ for s in [-1,1]:
         end=.76-(z-1.32)*.88
         tube("Window net weft",(-.83,s*.819,z),(end,s*.821,z),.013,dark,body,6)
     box("Bucket seat",(-.51,s*.374,1.28),(.15,.42,.65),black,body,.095,(0,-.14,0))
-    tube("Front damper",(1.31,s*.78,1.23),(1.55,s*.88,.62),.082,ochre,body)
-    tube("Rear damper",(-1.31,s*.78,1.23),(-1.55,s*.88,.62),.082,ochre,body)
+    for axle in [-1,1]:
+        a,b=(axle*1.31,s*.78,1.23),(axle*1.55,s*.88,.62)
+        tube("Damper piston",a,b,.041,metal,body)
+        spring("Coilover spring",a,b,.089,ochre,body)
+        tube("Trailing link",(axle*.69,s*.68,.54),(axle*1.54,s*.89,.57),.035,dark,body)
+    lettering("BASIN MOTORSPORT",(.01,s*.953,.955),.042,-s,cream,doors[s])
+    for i in range(4):
+        box("Vinyl contingency stripe",(.41+i*.036,s*.955,1.055+i*.018),(.024,.012,.115),cream if i%2 else ochre,doors[s],.002,(0,-.2,0))
     box("Mud flap",(-2.08,s*1.044,.49),(.055,.36,.43),black,body,.015,(0,.2,0))
 
 o=mesh("Windshield",[(.787,-.79,1.284),(.787,.79,1.284),(.24,.766,1.818),(.24,-.766,1.818)],[(0,1,2,3)],glass,body)
 for height,x,wide in [(.67,2.37,1.06),(.82,2.51,.94),(.56,-2.4,1.0),(1.59,-2.14,.79)]:
-    tube("Crossmember",(x,-wide,height),(x,wide,height),.046,metal,body)
+    tube("Crossmember",(x,-wide,height),(x,wide,height),.046,metal,nose if x>0 else body)
 for s in [-1,1]:
-    tube("Bumper hoop",(2.35,s*1.06,.67),(2.51,s*.94,.82),.047,metal,body)
-    tube("Bumper support",(2.51,s*.94,.82),(2.40,s*.87,1.12),.043,metal,body)
+    tube("Bumper hoop",(2.35,s*1.06,.67),(2.51,s*.94,.82),.047,metal,nose)
+    tube("Bumper support",(2.51,s*.94,.82),(2.40,s*.87,1.12),.043,metal,nose)
 tube("Lightbar",(.31,-.69,1.96),(.31,.69,1.96),.055,dark,body)
 for i in range(12):
     box("LED pod",(.359,(i-5.5)*.107,1.96),(.025,.067,.045),lamp,body,.01)
@@ -250,7 +276,8 @@ bpy.ops.export_scene.gltf(filepath=str(assets/"truck.glb"),use_selection=True,ex
 
 def height(x,z):
     return (4.8*sin(x*pi/120+z*pi/120) + 3.1*sin(z*pi/48-x*pi/120)
-            + 1.2*sin(x*pi/48+z*pi/80) + .38*sin(x*pi/20-z*pi/24))
+            + 1.2*sin(x*pi/48+z*pi/80) + .38*sin(x*pi/20-z*pi/24)
+            + 1.48*((.5+.5*sin(x*pi/80-z*pi/30+.4))**4-.2734375))
 # Triangulated periodic tile sized for landscape streaming.
 count=241
 verts=[(-240+i*2,240-j*2,height(-240+i*2,-240+j*2)) for j in range(count) for i in range(count)]
@@ -269,20 +296,47 @@ for kind in range(5):
     rings=[]
     strata=[(-3,1.06),(0,1),(5,.78),(13,.57),(19,.53),(23,.52),(26,.44),(38,.42),(40,.36),(45,.31),(47,.20),(48,.12)]
     if kind%2==0:
-        strata=[(-3,1.06),(0,1),(5,.81),(10,.64),(16,.6),(19,.59),(22,.53),(31,.52),(33,.48),(34,.39)]
+        strata=[(-3,1.13),(0,1),(3,.85),(7,.68),(11,.58),(15,.52),(20,.51),(24,.48),(29,.45),(32,.42),(34,.38)]
     for level,scale in strata:
         ring=[]
         for j in range(52):
             a=j*2*pi/52
-            facet=1+.13*sin(a*7+kind)+.08*sin(a*13+kind*.8)+.06*cos(a*21)
+            facet=1+.18*sin(a*7+kind)+.105*sin(a*13+kind*.8)+.085*cos(a*21)+.045*sin(level*.17+a*6)
             r=scale*facet
             ring.append((r*cos(a)*(36+kind*2)+level*sin(kind+1)*.22,
                          r*sin(a)*(23+kind*2)+level*cos(kind)*.07,
-                         level+sin(a*4+kind)*1.4+rng.uniform(-.75,.75)))
+                         level+sin(a*4+kind)*1.7+rng.uniform(-.8,.8)))
         rings.append(ring)
     profile(f"Butte {kind+1}",rings,stone,scenery)
 select_tree(scenery)
 bpy.ops.export_scene.gltf(filepath=str(assets/"sandstone.glb"),use_selection=True,export_animations=False)
+
+set_dressing=empty("Basin course kit")
+for v in range(3):
+    rock=empty(f"Ironstone scatter {v+1}",parent=set_dressing)
+    for n in range(4+v*3):
+        radial=sqrt(rng.random())*1.62
+        angle=rng.uniform(0,2*pi)
+        rr=rng.uniform(.059,.26)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=rr)
+        o=finish(bpy.context.object,"Weathered ironstone",stone,rock)
+        o.location=(radial*cos(angle),radial*sin(angle),rr*.145)
+        o.scale=(1.25,.84,rng.uniform(.41,.78))
+        o.rotation_euler=(rng.random(),rng.random(),rng.random()*2*pi)
+        for vert in o.data.vertices:
+            vert.co*=rng.uniform(.70,1.18)
+
+banner=empty("Finish marker",parent=set_dressing)
+for y in [-.47,.47]:
+    tube("Finish marker post",(0,y,-.16),(0,y,3.8),.049,dark,banner)
+for i in range(4):
+    for j in range(2):
+        z=2.70+i*.24
+        y=-.233+j*.466
+        box("Finish checker",(0,y,z),(.034,.47,.241),cream if (i+j)%2 else black,banner,.002)
+batch(set_dressing)
+select_tree(set_dressing)
+bpy.ops.export_scene.gltf(filepath=str(assets/"course.glb"),use_selection=True,export_animations=False)
 
 scene=bpy.context.scene
 scene.frame_start=1
@@ -291,6 +345,7 @@ scene.frame_set(1)
 ground.hide_set(True)
 scenery.hide_set(True)
 for child in scenery.children: child.hide_set(True)
+for child in [set_dressing,*set_dressing.children_recursive]: child.hide_set(True)
 bpy.ops.object.select_all(action="DESELECT")
 for screen in bpy.data.screens:
     for area in screen.areas:
@@ -300,4 +355,5 @@ for screen in bpy.data.screens:
             space.region_3d.view_location=(0,0,1)
             space.region_3d.view_distance=7
             space.region_3d.view_rotation=Vector((3,8,-3)).to_track_quat("-Z","Y")
+bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(root/"Red Basin.blend"))

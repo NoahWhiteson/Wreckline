@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import {createPhysics, STEP} from './physics.js';
+import {course, map, endless, setupCourseControls, createSurfaceHeight, TILE_SPAN} from './courses.js';
+import {dentBody, crashSeverity} from './crash.js';
+import {sunDirection, skyDome, reflectedLight, loadAtmosphere, cloudBank, wheelDustMaterial, dustShadows} from './atmosphere.js';
 
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#status');
@@ -13,6 +16,7 @@ const distanceLabel = document.querySelector('#distance');
 const damageLabel = document.querySelector('#damage');
 const damageBar = document.querySelector('#damage-bar');
 const raceBar = document.querySelector('#race-bar');
+setupCourseControls();
 
 const clamp = THREE.MathUtils.clamp;
 const damp = THREE.MathUtils.damp;
@@ -27,6 +31,7 @@ const held = new Map();
 const down = action => Array.from(held.values()).includes(action);
 let resetDrive = () => {};
 window.addEventListener('keydown', event => {
+  if(event.target instanceof HTMLSelectElement) return;
   if (event.code === 'KeyR' && !event.repeat) resetDrive();
   if (!keyMap[event.code] || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
   event.preventDefault();
@@ -103,46 +108,22 @@ float fbm(vec2 p){
   for(int i=0;i<5;i++){value+=gain*noise21(p);p=rot*p*2.05;gain*=.48;}
   return value;
 }
+float saltVeins(vec2 p){
+  vec2 grid=floor(p),uv=fract(p);
+  float closest=10.,next=10.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 cell=vec2(float(x),float(y));
+    vec2 jitter=vec2(hash21(grid+cell),hash21(grid+cell+8.14))*.72+.14;
+    vec2 delta=cell+jitter-uv;
+    float d=dot(delta,delta);
+    if(d<closest){next=closest;closest=d;} else next=min(next,d);
+  }
+  return 1.-smoothstep(.012,.043,next-closest);
+}
 `;
 
-function makeSky() {
-  return new THREE.Mesh(new THREE.SphereGeometry(1040, 32, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    vertexShader: `varying vec3 ray;
-      void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 ray;
-      ${noiseGLSL}
-      void main(){
-        vec3 d=normalize(ray);
-        float h=max(d.y,0.);
-        vec3 low=vec3(.83,.53,.38), high=vec3(.10,.17,.353);
-        vec3 color=mix(low,high,pow(smoothstep(0.,.46,h),.53));
-        float angle=atan(d.x,-d.z);
-        float sun=pow(max(dot(d,normalize(vec3(-.53,.34,-.41))),0.),16.);
-        color+=sun*vec3(.33,.20,.087);
-        vec2 q=vec2(angle*9.3,h*23.);
-        float shape=fbm(q+vec2(1.7,4.));
-        float rolling=sin(q.x*.64)*.27+cos(q.x*.30+.9)*.21;
-        float band=smoothstep(.025,.11,h)*(1.-smoothstep(.48+rolling*.19,.72,h));
-        float field=shape+rolling*.20+noise21(q*.21)*.15;
-        float c=smoothstep(.49,.65,field)*band;
-        float relief=shape-fbm(q+vec2(-.34,.35)+vec2(1.7,4.));
-        float lit=clamp(.47+relief*2.65+h*.7,0.,1.);
-        vec3 cloud=mix(vec3(.41,.32,.34),vec3(1.32,1.10,.85),lit);
-        color=mix(color,cloud,c*.90);
-        float loft=exp(-pow((angle+.36)*3.8,2.)-pow((h-.207)*6.5,2.));
-        float bank=fbm(vec2(angle*15.,h*24.)+vec2(3.2,-.7));
-        float tops=smoothstep(.72,.94,loft*.69+bank*.58);
-        color=mix(color,mix(vec3(.56,.43,.39),vec3(1.39,1.18,.91),clamp(.2+h*2.5+bank*.4,0.,1.)),tops*.96);
-        gl_FragColor=vec4(color,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  }));
-}
-
 function texturedMaterial(material, rock=false) {
-  material.roughness = .94;
+  material.roughness = !rock && map==='salt'?.82:.94;
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 basinPosition;\n' + shader.vertexShader.replace(
       '#include <worldpos_vertex>',
@@ -152,81 +133,57 @@ function texturedMaterial(material, rock=false) {
       '#include <color_fragment>',
       rock ? `#include <color_fragment>
         vec3 bp=basinPosition;
-        float strata=.55+.23*sin(bp.y*1.53+noise21(bp.xz*.11)*1.8)+.13*sin(bp.y*5.8);
-        float fractures=fbm(vec2(bp.x*.30+bp.z*.27,bp.y*.045));
-        diffuseColor.rgb=mix(vec3(.23,.057,.037),vec3(.61,.203,.105),clamp(strata*.48+fractures*.7,0.,1.));
+        float warp=noise21(bp.xz*.19)*1.7+noise21(bp.xz*.058)*3.2;
+        float strata=.47+.17*sin(bp.y*1.63+warp)+.12*sin(bp.y*5.8+warp*.61);
+        float joints=fbm(vec2(bp.x*.49+bp.z*.35,bp.y*.081));
+        float ribs=smoothstep(.50,.74,fbm(vec2(bp.x+bp.z*.52,bp.y*.074)));
+        float scuff=fbm(bp.xy*.7+bp.z*vec2(.59,.17));
+        float patina=clamp(strata*.52+joints*.54+scuff*.33-ribs*.23,0.,1.);
+        diffuseColor.rgb=mix(vec3(${course.rock[0]}),vec3(${course.rock[1]}),patina);
       ` : `#include <color_fragment>
         vec2 p=basinPosition.xz;
-        float iron=fbm(p*.046);
-        float ripplePhase=(p.x*.45+p.y)*13.+fbm(p*.38)*9.+noise21(p*.10)*37.;
+        float iron=fbm(p*vec2(.034,.075));
+        float drift=fbm(p*vec2(.27,.14));
+        float ripplePhase=(p.x*.41+p.y)*17.+drift*7.2+noise21(p*.092)*21.;
         float ripples=pow(.5+.5*sin(ripplePhase),2.);
-        float fineFade=1.-smoothstep(1.,5.,fwidth(ripplePhase));
-        float grain=(noise21(p*96.)-.5)*(1.-smoothstep(.4,3.,length(fwidth(p*96.))));
-        float dust=fbm(p*.68);
-        float crust=smoothstep(.65,.82,noise21(p*12.))*smoothstep(.53,.74,dust);
-        diffuseColor.rgb=mix(vec3(.40,.077,.031),vec3(.72,.184,.061),smoothstep(.1,.91,iron+(.5-dust)*.18));
-        diffuseColor.rgb*=.91+ripples*fineFade*.16+grain*.13-crust*.31;
+        float distanceFade=1.-smoothstep(1.2,4.,fwidth(ripplePhase));
+        float grain=(noise21(p*100.)-.5)*(1.-smoothstep(.5,3.,length(fwidth(p*100.))));
+        float dry=fbm(p*.94);
+        float crust=smoothstep(.69,.86,noise21(p*8.))*smoothstep(.59,.77,dry);
+        diffuseColor.rgb=mix(vec3(${course.terrain[0]}),vec3(${course.terrain[1]}),smoothstep(.09,.92,iron));
+        diffuseColor.rgb*=.95+ripples*distanceFade*(.056+drift*.061)+grain*.22-crust*.26;
+        ${map==='salt'?`
+          vec2 plates=p*.89+vec2(noise21(p*.36),noise21(p*.38+1.4))*.15;
+          float seams=saltVeins(plates)*(1.-smoothstep(.16,.42,length(fwidth(plates))));
+          float pan=smoothstep(.20,.75,fbm(p*.057));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.73,.69,.57),.42*pan);
+          diffuseColor.rgb*=1.-.31*seams*(.61+pan*.39);
+        `:map==='mesa'?`
+          float gravel=noise21(p*2.3);
+          diffuseColor.rgb*=.79+.33*gravel+.18*fbm(p*.55);
+        `:''}
+
       `
     );
   };
   material.customProgramCacheKey = () => rock ? 'sandstone' : 'rippled sand';
 }
 
-function makeDustTexture() {
-  const size = 128;
-  const canvas = Object.assign(document.createElement('canvas'), {width:size,height:size});
-  const ctx = canvas.getContext('2d');
-  const buf = ctx.createImageData(size,size);
-  const grid = Array.from({length:4096},rand);
-  const cubic = n => n*n*(3-2*n);
-  const sample = (x,y) => {
-    const ix=Math.floor(x), iy=Math.floor(y);
-    const ax=cubic(x-ix), ay=cubic(y-iy);
-    const get=(i,j)=>grid[(i&63)+(j&63)*64];
-    return THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(get(ix,iy),get(ix+1,iy),ax),
-      THREE.MathUtils.lerp(get(ix,iy+1),get(ix+1,iy+1),ax),ay
-    );
-  };
-  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
-    const u=x/size,v=y/size;
-    const n=sample(u*6.1,v*6.1)*.58+sample(u*13,v*13)*.29+sample(u*35,v*35)*.13;
-    const r=Math.hypot((u-.5)*2,(v-.49)*1.96);
-    const edge=clamp((.82-r+(n-.47)*.85)*3.6,0,1);
-    const relief=clamp(.56+(n-sample(u*6.1+.61,v*6.1-.51))*1.45+(0.5-v)*.95,0,1);
-    const i=(y*size+x)*4;
-    buf.data[i]=153+relief*102;
-    buf.data[i+1]=86+relief*131;
-    buf.data[i+2]=53+relief*119;
-    buf.data[i+3]=Math.round(edge*(.58+n*.42)*255);
-  }
-  ctx.putImageData(buf,0,0);
-  const tex=new THREE.CanvasTexture(canvas);
-  tex.colorSpace=THREE.SRGBColorSpace;
-  return tex;
-}
-
-function terrainHeight(x,z) {
-  const p=Math.PI;
-  return 4.8*Math.sin(x*p/120+z*p/120)+3.1*Math.sin(z*p/48-x*p/120)
-    +1.2*Math.sin(x*p/48+z*p/80)+.38*Math.sin(x*p/20-z*p/24)
-    +1.48*((.5+.5*Math.sin(x*p/80-z*p/30+.4))**4-.2734375);
-}
-
 const trackSpan = 1.15;
+const showDistance=metres=>metres>=1000 ? (metres/1000).toFixed(2)+' km' : Math.round(metres)+' m';
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xdeaa84, .0052);
+scene.fog = new THREE.FogExp2(course.fog,course.density);
 const camera = new THREE.PerspectiveCamera(40,1,.12,1150);
-const sky = makeSky();
+const sky = skyDome(course.sky);
 scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xffeee5,0xca6549,1.7));
-const sunlight=new THREE.DirectionalLight(0xffd4ac,2.85);
+scene.add(new THREE.HemisphereLight(course.skyLight,course.bounce,course.skyPower));
+const sunlight=new THREE.DirectionalLight(course.sunlight,course.sunPower);
 sunlight.castShadow=true;
-sunlight.shadow.mapSize.set(1536,1536);
-Object.assign(sunlight.shadow.camera, {left:-15,right:15,top:15,bottom:-15,near:.1,far:59});
-sunlight.shadow.normalBias=.035;
+sunlight.shadow.mapSize.set(2048,2048);
+Object.assign(sunlight.shadow.camera, {left:-24,right:24,top:22,bottom:-22,near:.1,far:92});
+sunlight.shadow.normalBias=.024;
 sunlight.shadow.bias=-.00015;
-sunlight.shadow.radius=3;
+sunlight.shadow.radius=1.5;
 scene.add(sunlight,sunlight.target);
 
 async function start() {
@@ -235,7 +192,10 @@ async function start() {
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.07;
+  renderer.toneMappingExposure=.99;
+  const reflections=reflectedLight(renderer);
+  scene.environment=reflections.texture;
+  scene.environmentIntensity=.74*course.reflection;
   viewport.append(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault();
@@ -246,18 +206,21 @@ async function start() {
     const {clientWidth:w,clientHeight:h}=viewport;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
-    camera.fov=w/h<1.05 ? 47 : 38;
+    camera.fov=w/h<1.05 ? 46 : 36;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize',resize);
   resize();
   const loader=new GLTFLoader();
-  const [vehicle,dunes,landmarks,course]=await Promise.all(
-    ['truck','dunes','sandstone','course'].map(name=>loader.loadAsync('./assets/'+name+'.glb'))
-  );
+  const [[vehicle,dunes,landmarks,courseAsset],atmosphere]=await Promise.all([
+    Promise.all(['truck',course.mesh,'sandstone','course'].map(name=>loader.loadAsync('./assets/'+name+'.glb'))),
+    loadAtmosphere()
+  ]);
+  const updateClouds=cloudBank(scene,atmosphere.clouds,map);
   let dune;
   dunes.scene.traverse(o=>{if(o.isMesh) dune=o;});
   texturedMaterial(dune.material);
+  const terrainHeight=createSurfaceHeight(dune.geometry);
   const tiles=Array.from({length:9},()=>{
     const tile=dune.clone();
     tile.receiveShadow=true;
@@ -265,16 +228,17 @@ async function start() {
     scene.add(tile);
     return tile;
   });
-  const physics=await createPhysics(dune.geometry);
+  const physics=await createPhysics(dune.geometry,course);
   const template=vehicle.scene.children[0];
   const wheels=['Front Left','Front Right','Rear Left','Rear Right'];
+  const [startX,startZ]=course.start;
   const grid=[
-    {x:10,z:30,color:null,pace:47},
-    {x:13.75,z:25.0,color:0xb73034,pace:37,number:18},
-    {x:2.9,z:34.60,color:0x354ac5,pace:39,number:72},
-    {x:16.65,z:20.8,color:0xa49b25,pace:35,number:93}
+    {x:startX,z:startZ,color:null,pace:51},
+    {x:startX+1.6,z:startZ-5.0,color:0xdc135c,pace:27.3,number:18},
+    {x:startX-6.2,z:startZ+4.95,color:0x3723e8,pace:28.5,number:72},
+    {x:startX+4.8,z:startZ-9.4,color:0xa6ce27,pace:26.1,number:93}
   ];
-  const finishX=610;
+  const finishX=startX+course.race;
   const finishPlaces=[];
   const drivers=[];
   const fragments=[];
@@ -288,7 +252,7 @@ async function start() {
   };
   const cameraTarget=v3(), focus=v3();
   let cameraInitialized=false, phase='ready', clock=0, accumulator=0, frameIndex=0, impactFlash=0;
-  let raceTime=0;
+  let raceTime=0, distanceDriven=0;
   const forwardAxis=v3(1,0,0);
   const wreckThreshold=.93;
   const decalGeometry=new THREE.PlaneGeometry(.75,.31);
@@ -351,11 +315,13 @@ async function start() {
       root.add(roof);
     }
     const sim=physics.makeVehicle(spec.x,terrainHeight(spec.x,spec.z)+.12,spec.z);
+    const direction=spec.direction??1;
+    if(direction<0) sim.rigid.setRotation({x:0,y:1,z:0,w:0},true);
     const mixer=new THREE.AnimationMixer(root);
     for(const clip of vehicle.animations) mixer.clipAction(clip).play();
     scene.add(root);
-    const driver={...spec,index,root,joints,panels,paintCache,sim,mixer,position:v3(),rotation:new THREE.Quaternion(),
-      lastTrack:[null,null,null,null],groundedTime:0,impactTime:-10,finishTime:null,input:{}};
+    const driver={...spec,direction,index,root,joints,panels,paintCache,sim,mixer,position:v3(),rotation:new THREE.Quaternion(),
+      lastTrack:[null,null,null,null],groundedTime:0,impactTime:-10,finishTime:null,input:{},uniqueMeshes:new Set(),yawDamage:0};
     sync(driver);
     return driver;
   }
@@ -373,62 +339,76 @@ async function start() {
     }
     driver.root.updateMatrixWorld(true);
   }
-  function sever(driver,node,center,dimensions,mass,side) {
+  function sever(driver,node,center,dimensions,mass,ejection,strength) {
     const pivot=new THREE.Group();
     pivot.position.copy(driver.root.localToWorld(center.clone()));
     pivot.quaternion.copy(driver.rotation);
     scene.add(pivot);
     pivot.updateMatrixWorld(true);
     pivot.attach(node);
-    const linear=v3().copy(driver.sim.rigid.linvel());
-    linear.x+=(rand()-.5)*7;
-    linear.y+=1.9+rand()*3.4;
-    linear.z+=side*(3.1+rand()*2.4);
-    const angular=v3((rand()-.5)*14,(rand()-.5)*14,(rand()-.5)*12);
+    const owned=new Set();
+    pivot.traverse(mesh=>{
+      if(mesh.isMesh && driver.uniqueMeshes.delete(mesh.geometry)) owned.add(mesh.geometry);
+    });
+    const radius=pivot.position.clone().sub(driver.sim.rigid.worldCom());
+    const angular=v3().copy(driver.sim.rigid.angvel());
+    const linear=angular.clone().cross(radius).add(driver.sim.rigid.linvel());
+    linear.addScaledVector(ejection,1.9+strength*6.4);
+    linear.y+=.75+strength*1.9;
+    angular.add(v3((rand()-.5)*5,(rand()-.5)*5,(rand()-.5)*5));
     const rigid=physics.addFragment(pivot.position,pivot.quaternion,dimensions,mass,linear,angular);
-    fragments.push({pivot,rigid,age:0});
+    fragments.push({pivot,rigid,owned,age:0});
   }
-  function breakPanel(driver,key,side) {
+  function breakPanel(driver,key,ejection,strength) {
     const part=driver.panels[key];
     if(!part || part.detached) return;
     part.detached=true;
-    sever(driver,part.node,part.center,part.shape,part.mass,side);
+    sever(driver,part.node,part.center,part.shape,part.mass,ejection,strength);
   }
-  const impactDelta=v3();
-  function damageTruck(driver,other,force) {
-    if(raceTime-driver.impactTime<.20) return;
+  function damageTruck(driver,hit,strength,ground) {
+    if(raceTime-driver.impactTime<.16) return;
     driver.impactTime=raceTime;
-    const severity=clamp((force-1300)/29000,0,.91);
-    driver.sim.damage=clamp(driver.sim.damage+severity*.78,0,1);
-    impactDelta.copy(other.sim.rigid.translation()).sub(driver.sim.rigid.translation()).applyQuaternion(driver.rotation.clone().invert());
-    const side=impactDelta.z>=0?1:-1;
-    const end=impactDelta.x>=0?'front':'rear';
-    const sidePanel=side>0?'left':'right';
-    const primary=Math.abs(impactDelta.z)>.77*Math.abs(impactDelta.x)?sidePanel:end;
-    const part=driver.panels[primary];
-    part.stress+=severity;
-    if(part.stress>.39) breakPanel(driver,primary,-side);
+    const sim=driver.sim;
+    sim.damage=clamp(sim.damage+strength*(ground?.43:.72),0,1);
+    const point=driver.root.worldToLocal(hit.point.clone());
+    const ejection=hit.normal.clone().normalize();
+    const radial=hit.point.clone().sub(sim.rigid.worldCom());
+    if(ejection.dot(radial)<0) ejection.negate();
+    const inward=ejection.clone().negate().applyQuaternion(driver.rotation.clone().invert());
+    dentBody(driver,point,inward,strength);
+    const side=point.z>=0?1:-1;
+    const end=point.x>=0?'front':'rear';
+    const zone=Math.abs(point.z)>.75*Math.abs(point.x)?(side>0?'left':'right'):end;
+    const part=driver.panels[zone];
+    part.stress+=strength;
+    if(part.stress>(ground?.59:.44)) breakPanel(driver,zone,ejection,strength);
     else if(!part.detached) {
-      part.node.rotation.z+=severity*(end==='front'?-.42:.38);
-      part.node.position.x+=severity*(end==='front'?-.24:.19);
-      part.node.position.z-=severity*side*.10;
+      part.node.rotation.z+=strength*(point.x>=0?-.23:.21);
+      part.node.position.addScaledVector(inward,strength*.21);
     }
-    if(severity>.52 || (driver.sim.damage>.58 && end==='front')) breakPanel(driver,'hood',-side);
-    if(severity>.68 || driver.sim.damage>.81) {
+    if(end==='front' && (strength>.65 || (sim.damage>.60 && !ground))) {
+      breakPanel(driver,'hood',ejection.clone().add(v3(0,.65,0)).normalize(),strength);
+    }
+    if(strength>.81 || (sim.damage>.66 && Math.abs(point.z)>.63)){
       const index=(end==='front'?0:2)+(side<0?1:0);
-      if(!driver.sim.loss[index]){
+      if(!sim.loss[index]){
         const mount=driver.joints[index].mount;
-        sever(driver,mount,mount.position.clone(),v3(.58,.58,.25),51,-side);
-        physics.loseWheel(driver.sim,index);
+        sever(driver,mount,mount.position.clone(),v3(.58,.58,.25),51,ejection,strength);
+        physics.loseWheel(sim,index);
+        driver.yawDamage=clamp(driver.yawDamage+side*.12,-.24,.24);
       }
     }
-    if(driver.index===0) impactFlash=Math.min(1,severity*2);
-    const pos=driver.sim.rigid.translation();
-    for(let i=0;i<5+severity*11;i++) puff(pos.x+(rand()-.5)*3,pos.z+(rand()-.5)*2,1.1+severity*1.5,0,0,rand()*.23);
+    if(driver.index===0) impactFlash=Math.min(1,strength*1.75);
+    const velocity=sim.rigid.linvel();
+    for(let i=0;i<5+strength*11;i++){
+      puff(hit.point.x+(rand()-.5)*2.8,hit.point.z+(rand()-.5)*2.4,1.2+strength,
+        velocity.x*.6,velocity.z*.6,rand()*.24);
+    }
   }
   function removeDebris(part) {
     scene.remove(part.pivot);
     physics.removeFragment(part.rigid);
+    for(const geometry of part.owned) geometry.dispose();
   }
 
   const buttes=[];
@@ -437,21 +417,23 @@ async function start() {
   const scenery = [];
   for (let i=0;i<33;i++) {
     const item=buttes[i%buttes.length].clone();
-    const row=i<22 ? 1 : 2;
+    const row=Math.floor(i/11);
     const offset=i%11;
-    const x=(offset-5)*78 + rand()*29;
-    const z=row===2 ? 192+rand()*80 : -(i<11?104:207)-rand()*46;
-    const width=.45+rand()*.82;
+    const x=(offset-5)*88 + rand()*43;
+    const [widthGain,heightGain,depthGain]=course.landform;
+    const z=(row===2 ? 218+rand()*82 : -(row===0?151:257)-rand()*80)*depthGain;
+    const width=.54+rand()*.73;
     item.rotation.y=rand()*TAU;
-    item.scale.set(width,.45+rand()*.61,width);
+    item.scale.set(width*widthGain,(.44+rand()*.79)*heightGain,width);
     item.receiveShadow=true;
+    item.castShadow=true;
     scene.add(item);
-    scenery.push({item,x,z,radius:width*51,collider:null,key:null});
+    scenery.push({item,x,z,radius:width*51*widthGain,collider:null,key:null});
   }
 
-  const kit=course.scene.children[0];
+  const kit=courseAsset.scene.children[0];
   const finishMarker=locator(kit,'Finish marker');
-  for(const z of [6,53]){
+  for(const z of endless ? [] : [startZ-24,startZ+23]){
     const marker=finishMarker.clone(true);
     marker.position.set(finishX,terrainHeight(finishX,z),z);
     marker.rotation.y=.62;
@@ -499,27 +481,26 @@ async function start() {
       scatterMeshes[i].instanceMatrix.needsUpdate=true;
     }
   }
-  const dustTexture=makeDustTexture();
-  const dust=Array.from({length:172},()=>{
-    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
-      map:dustTexture, transparent:true, opacity:0, depthWrite:false, color:0xffecce, fog:true
-    }));
+  const dust=Array.from({length:atmosphere.dust.length?184:0},(_,i)=>{
+    const sprite=new THREE.Sprite(wheelDustMaterial(atmosphere.dust[i%atmosphere.dust.length],course.dustColor));
     sprite.visible=false;
     scene.add(sprite);
     return {sprite,age:0,life:0,dx:0,dz:0,dy:0,size:0,spin:0};
   });
+  const drawDustShadows=dust.length ? dustShadows(scene,dust.length) : ()=>{};
   let dustCursor=0;
   function puff(x,z,amount,velocityX,velocityZ,age=0,ground=terrainHeight(x,z)) {
+    if(!dust.length) return;
     const p=dust[dustCursor++%dust.length];
     p.age=age;
-    p.life=1.48+rand()*1.55;
-    p.sprite.position.set(x,ground+.29+age*.63,z);
-    p.dx=velocityX*.068+(rand()-.4)*1.7;
+    p.life=1.65+rand()*1.95;
+    p.sprite.position.set(x,ground+.36+age*.64,z);
+    p.dx=velocityX*.094+(rand()-.47)*1.8;
     p.dz=velocityZ*.12+(rand()-.45)*1.4;
-    p.dy=.38+rand()*.58;
-    p.size=(.41+rand()*.71)*amount;
-    p.spin=rand()-.5;
-    p.sprite.material.rotation=rand()*TAU;
+    p.dy=.36+rand()*.80;
+    p.size=(.59+rand()*.71)*amount;
+    p.spin=(rand()-.5)*.23;
+    p.sprite.material.rotation=(rand()-.5)*.40;
     p.sprite.visible=true;
   }
   const stampTexture = (() => {
@@ -556,12 +537,14 @@ async function start() {
     marks.instanceMatrix.needsUpdate=true;
   }
 
+  function disposeDriver(driver) {
+    physics.removeVehicle(driver.sim);
+    scene.remove(driver.root);
+    for(const paint of driver.paintCache.values()) paint.dispose();
+    for(const geometry of driver.uniqueMeshes) geometry.dispose();
+  }
   resetDrive=()=>{
-    for(const driver of drivers){
-      physics.removeVehicle(driver.sim);
-      scene.remove(driver.root);
-      for(const paint of driver.paintCache.values()) paint.dispose();
-    }
+    for(const driver of drivers) disposeDriver(driver);
     for(const part of fragments) removeDebris(part);
     fragments.length=0;
     drivers.length=0;
@@ -571,6 +554,7 @@ async function start() {
     phase='ready';
     clock=0;
     raceTime=0;
+    distanceDriven=0;
     accumulator=0;
     impactFlash=0;
     marks.count=nextMark=0;
@@ -592,23 +576,24 @@ async function start() {
     const v=sim.rigid.linvel();
     const stride=14+Math.max(0,sim.speed)*1.12;
     let lane=driver.z+Math.sin(p.x/79+driver.index)*2.3;
+    const direction=driver.direction;
     for(const other of drivers){
       if(other===driver) continue;
       const pos=other.sim.rigid.translation();
-      const gap=pos.x-p.x;
+      const gap=(pos.x-p.x)*direction;
       const side=pos.z-p.z;
       if(gap>0 && gap<17 && Math.abs(side)<3.0) lane-=(side>0?1:-1)*(1-gap/18)*4.8;
     }
     botForward.copy(sim.heading);
     if(botForward.lengthSq()<.2) botForward.copy(forwardAxis);
-    const targetAngle=Math.atan2(lane-p.z,stride);
+    const targetAngle=Math.atan2(lane-p.z,stride*direction);
     const facing=Math.atan2(botForward.z,botForward.x);
     const error=Math.atan2(Math.sin(targetAngle-facing),Math.cos(targetAngle-facing));
-    const dune=terrainHeight(p.x+12,p.z)-terrainHeight(p.x,p.z);
-    const target=driver.pace+Math.sin(raceTime*.47+driver.index)*2.9-Math.min(4,Math.abs(dune));
-    const steering=clamp(error*2.5 - v.z*.018,-1,1);
-    return {gas:clamp((target-sim.speed)*.105,.09,1),
-      brake:sim.speed>target+5?.32:0,steer:steering,maxSpeed:driver.pace+4,park:driver.finishTime!==null};
+    const dune=terrainHeight(p.x+12*direction,p.z)-terrainHeight(p.x,p.z);
+    const target=driver.pace+Math.sin(raceTime*.47+driver.index)*2.1-Math.min(5.5,Math.abs(dune)*1.4);
+    const steering=clamp(error*2.5 - direction*v.z*.018,-1,1);
+    return {gas:clamp((target-sim.speed)*.104,.06,1),power: .76,
+      brake:sim.speed>target+3?.36:0,steer:steering,maxSpeed:driver.pace+1.25,park:driver.finishTime!==null};
   }
   function groundEffects(driver,dt) {
     if(!driver.sim.contacts) return;
@@ -616,7 +601,8 @@ async function start() {
     const v=rigid.linvel();
     const speed=Math.hypot(v.x,v.z);
     if(speed<1.15) return;
-    const slip=Math.abs(v.x*driver.sim.heading.z-v.z*driver.sim.heading.x);
+    const lateral=Math.abs(v.x*driver.sim.heading.z-v.z*driver.sim.heading.x);
+    const slip=lateral+Math.max(driver.sim.wheelSlip[2],driver.sim.wheelSlip[3])*.39;
     const heading=-Math.atan2(v.z,v.x);
     driver.groundedTime+=dt*(5+Math.min(39,speed*.76+slip*2.9+(driver.input.hand?8:0)));
     const emit=driver.groundedTime>=1;
@@ -631,7 +617,7 @@ async function start() {
         driver.lastTrack[i]={x:p.x,z:p.z};
       }
       if(emit && (speed>2.3 || driver.input.gas)){
-        const amount=.88+Math.min(2.75,speed*.058+slip*.105);
+        const amount=(.87+Math.min(2.6,speed*.060+slip*.093))*course.dust;
         puff(p.x+(rand()-.5)*.63,p.z+(rand()-.5)*.5,amount,v.x,v.z,0,p.y);
       }
     }
@@ -649,6 +635,23 @@ async function start() {
       item.key=key;
     }
   }
+  function refreshEndlessRivals() {
+    const player=drivers[0];
+    const pos=player.position;
+    const direction=player.sim.heading.x<-.35?-1:1;
+    for(let i=1;i<drivers.length;i++){
+      const rival=drivers[i];
+      const gap=rival.position.x-pos.x;
+      if(Math.abs(gap)<215 && Math.abs(rival.position.z-pos.z)<96) continue;
+      disposeDriver(rival);
+      const x=pos.x-direction*(58+i*21);
+      const z=pos.z+[0,-6.4,6.1,-11.6][i];
+      const car=spawn({...grid[i],x,z,direction},i);
+      car.sim.rigid.setLinvel({x:direction*14,y:0,z:0},true);
+      drivers[i]=car;
+    }
+  }
+
   function sprintStep() {
     if(phase==='countdown'){
       clock-=STEP;
@@ -659,7 +662,7 @@ async function start() {
     for(const driver of drivers){
       driver.input=driver.index===0 ? {
         gas:Number(down('gas')), brake:Number(down('brake')), hand:Number(down('hand')),
-        steer:Number(down('right'))-Number(down('left')),maxSpeed:51
+        steer:clamp(Number(down('right'))-Number(down('left'))+driver.yawDamage,-1,1),maxSpeed:51
       } : botInput(driver);
       if(!active || driver.sim.damage>=wreckThreshold || driver.finishTime!==null) {
         driver.input.gas=0;
@@ -672,7 +675,7 @@ async function start() {
     if(active) {
       for(const driver of drivers){
         const p=driver.sim.rigid.translation();
-        if(p.x>=finishX && driver.finishTime===null){
+        if(!endless && p.x>=finishX && driver.finishTime===null){
           driver.finishTime=raceTime;
           finishPlaces.push(driver);
         }
@@ -680,13 +683,24 @@ async function start() {
       for(let i=0;i<drivers.length;i++) for(let j=i+1;j<drivers.length;j++){
         const a=drivers[i],b=drivers[j];
         const ap=a.sim.rigid.translation(),bp=b.sim.rigid.translation();
-        if(Math.abs(ap.x-bp.x)>5.1 || Math.abs(ap.z-bp.z)>3.25 || Math.abs(ap.y-bp.y)>3.6) continue;
-        const hit=physics.hitImpulse(a.sim,b.sim);
-        if(hit<2350) continue;
+        if(Math.abs(ap.x-bp.x)>5.7 || Math.abs(ap.z-bp.z)>4.25 || Math.abs(ap.y-bp.y)>3.8) continue;
+        const hit=physics.impact(a.sim,b.sim);
+        if(!hit) continue;
+        const strength=crashSeverity(hit,false);
+        if(strength<.026) continue;
         sync(a);
         sync(b);
-        damageTruck(a,b,hit);
-        damageTruck(b,a,hit);
+        damageTruck(a,hit,strength,false);
+        damageTruck(b,hit,strength,false);
+      }
+      for(const driver of drivers){
+        if(raceTime-driver.impactTime<.16 || driver.sim.preVelocity.lengthSq()<22) continue;
+        const hit=physics.impact(driver.sim);
+        if(!hit) continue;
+        const strength=crashSeverity(hit,true);
+        if(strength<.055) continue;
+        sync(driver);
+        damageTruck(driver,hit,strength,true);
       }
     }
   }
@@ -695,8 +709,9 @@ async function start() {
   renderer.setAnimationLoop(now=>{
     const dt=clamp((now-last)/1000,0,.067);
     last=now;
-    if(phase==='ready' && down('gas')){phase='countdown';clock=2.65;}
+    if(phase==='ready' && down('gas')){phase=endless?'racing':'countdown';clock=2.65;}
     if(frameIndex++%12===0){
+      if(endless && phase==='racing') refreshEndlessRivals();
       physics.stream(drivers.map(d=>d.position));
       updateScenery(drivers[0].position);
       updateScatter(drivers[0].position);
@@ -731,51 +746,61 @@ async function start() {
       p.sprite.position.x+=(p.dx*Math.exp(-p.age*.7)-.49)*dt;
       p.sprite.position.z+=p.dz*Math.exp(-p.age*.48)*dt;
       p.sprite.position.y=Math.max(terrainHeight(p.sprite.position.x,p.sprite.position.z)+.08,p.sprite.position.y+p.dy*dt);
-      const size=p.size*(.67+3.14*Math.pow(growth,.61));
-      p.sprite.scale.set(size*1.28,size*.91,1);
-      p.sprite.material.opacity=.82*Math.min(1,.48+p.age*5)*Math.pow(1-growth,1.7);
+      const size=p.size*(.58+3.12*Math.pow(growth,.72));
+      p.sprite.scale.set(size*1.56,size*1.06,1);
+      p.sprite.material.opacity=Math.min(.97,course.dust)*Math.min(1,.32+p.age*4)*Math.pow(1-growth,1.47);
       p.sprite.material.rotation+=p.spin*dt;
     }
-    const tileX=Math.round(pos.x/480)*480, tileZ=Math.round(pos.z/480)*480;
-    for(let i=0;i<tiles.length;i++) tiles[i].position.set(tileX+(i%3-1)*480,0,tileZ+(Math.floor(i/3)-1)*480);
+    drawDustShadows(dust,terrainHeight);
+    const tileX=Math.round(pos.x/TILE_SPAN)*TILE_SPAN, tileZ=Math.round(pos.z/TILE_SPAN)*TILE_SPAN;
+    for(let i=0;i<tiles.length;i++) tiles[i].position.set(tileX+(i%3-1)*TILE_SPAN,0,tileZ+(Math.floor(i/3)-1)*TILE_SPAN);
 
     const portrait=camera.aspect<1.05;
     const velocity=Math.abs(player.sim.speed);
-    const distance=(portrait?14.7:14.05)+Math.min(3.1,velocity*.062);
+    const distance=(portrait?15.0:14.15)+Math.min(2.8,velocity*.056);
     impactFlash=Math.max(0,impactFlash-dt*2.5);
     const rockAmount=impactFlash*.35;
     const ground=terrainHeight(pos.x,pos.z);
-    cameraTarget.set(pos.x-2.8+Math.sin(now*.089)*rockAmount,
-      Math.max(ground+3.8,pos.y+3.2)+rockAmount*Math.cos(now*.13),pos.z+distance);
+    cameraTarget.set(pos.x-2.38+Math.sin(now*.089)*rockAmount,
+      Math.max(ground+4.28,pos.y+3.20)+rockAmount*Math.cos(now*.13),pos.z+distance);
     cameraTarget.y=Math.max(cameraTarget.y,terrainHeight(cameraTarget.x,cameraTarget.z)+1.65);
-    focus.set(pos.x+(portrait?.12:1.62)+Math.min(1.1,velocity*.027),Math.max(ground+.91,pos.y+1.39),pos.z-.8);
+    focus.set(pos.x+(portrait?.19:1.51)+Math.min(.75,velocity*.024),Math.max(ground+.84,pos.y+1.11),pos.z-.8);
     if(!cameraInitialized){
       camera.position.copy(cameraTarget);
       cameraInitialized=true;
     } else camera.position.lerp(cameraTarget,1-Math.exp(-dt*6.8));
     camera.lookAt(focus);
     sky.position.copy(camera.position);
-    sunlight.position.set(pos.x-17,ground+18,pos.z-13);
+    updateClouds(pos.x,pos.z,now/1000);
     sunlight.target.position.set(pos.x,ground,pos.z);
+    sunlight.position.copy(sunlight.target.position).addScaledVector(sunDirection,56);
 
     const kph=Math.round(velocity*3.6);
     const throttle=player.input.gas??0;
-    const revs=clamp(kph<1?.12+throttle*.19:.26+(kph%34)/44+throttle*.14,0,1);
+    const revs=clamp(player.sim.rpm/6550,0,1);
     speedLabel.value=String(kph).padStart(3,'0');
-    gearLabel.textContent=player.sim.speed<-.5?'R':kph<1?'N':String(1+Math.min(4,Math.floor(kph/34)));
+    gearLabel.textContent=player.sim.reverse?'R':kph<1 && !throttle?'N':String(player.sim.gear);
     rpmLabel.style.transform='scaleX('+revs+')';
     const order=finishPlaces.concat(drivers.filter(d=>d.finishTime===null).sort((a,b)=>b.position.x-a.position.x));
     const rank=order.indexOf(player)+1;
-    positionLabel.textContent=phase==='ready'?'– / 4':rank+' / 4';
-    distanceLabel.textContent=Math.max(0,Math.round(finishX-pos.x))+' m';
-    raceBar.style.transform='scaleX('+clamp((pos.x-player.x)/(finishX-player.x),0,1)+')';
+    if(endless){
+      if(phase==='racing' && player.sim.damage<wreckThreshold && player.sim.up.y>.18){
+        const v=player.sim.rigid.linvel();
+        distanceDriven+=dt*Math.hypot(v.x,v.z);
+      }
+      distanceLabel.textContent=showDistance(distanceDriven);
+    } else {
+      positionLabel.textContent=phase==='ready'?'– / 4':rank+' / 4';
+      distanceLabel.textContent=showDistance(Math.max(0,finishX-pos.x));
+      raceBar.style.transform='scaleX('+clamp((pos.x-player.x)/(finishX-player.x),0,1)+')';
+    }
     const condition=Math.round((1-player.sim.damage)*100);
     damageLabel.textContent=condition+'%';
     damageBar.style.transform='scaleX('+(condition/100)+')';
     damageBar.classList.toggle('critical',condition<35);
     const wrecked=player.sim.damage>=wreckThreshold || pos.y<-25;
     const overturned=player.sim.up.y<-.15 && velocity<2.0;
-    const raceText=phase==='ready' ? 'Hold W or Gas to race' : phase==='countdown' ? String(Math.ceil(clock)) :
+    const raceText=phase==='ready' ? (endless?'Hold W or Gas to drive':'Hold W or Gas to race') : phase==='countdown' ? String(Math.ceil(clock)) :
       player.finishTime!==null ? ['','1st place','2nd place','3rd place','4th place'][rank] :
       wrecked ? 'Truck wrecked · press R to restart' :
       overturned ? 'Truck overturned · press R to restart' : raceTime<1 ? 'GO' : '';

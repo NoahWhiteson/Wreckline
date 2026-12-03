@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#241812">
   <meta name="description" content="Race trophy trucks across open dunes in a cinematic side view.">
   <title>Red Basin | Desert Sprint</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=4">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
   <script type="module" src="./drive.js"></script>
 </head>
@@ -15,13 +15,24 @@
     <div id="viewport"></div>
     <div class="shade" aria-hidden="true"></div>
     <header>
-      <div class="brand"><div class="mode"><span></span> DESERT SPRINT</div><h1>RED BASIN</h1></div>
+      <div class="brand"><div class="mode"><span></span><strong id="course-name">Red Basin · Sprint</strong></div><h1>RED BASIN</h1></div>
       <div class="race-hud" aria-label="Race standings">
-        <span><small>PLACE</small><strong id="position">– / 4</strong></span>
-        <span><small>TO FINISH</small><strong id="distance">600 m</strong></span>
+        <span><small id="position-caption">PLACE</small><strong id="position">– / 4</strong></span>
+        <span><small id="distance-caption">TO FINISH</small><strong id="distance">600 m</strong></span>
         <div class="race-progress" aria-hidden="true"><i id="race-bar"></i></div>
       </div>
       <div class="actions">
+        <div class="course-options">
+          <label class="course-choice"><select id="map" aria-label="Map" title="Choose a map">
+            <option value="basin">Red Basin</option>
+            <option value="salt">Silver Salt Flats</option>
+            <option value="mesa">Black Mesa</option>
+          </select></label>
+          <label class="course-choice"><select id="mode" aria-label="Play mode" title="Choose a play mode">
+            <option value="sprint">Sprint</option>
+            <option value="endless">Endless</option>
+          </select></label>
+        </div>
         <button id="sound" aria-pressed="false" aria-label="Toggle engine sound" title="Toggle engine sound">Sound off</button>
         <button id="reset" aria-label="Reset truck" title="Reset truck (R)">Reset</button>
       </div>

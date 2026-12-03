@@ -20,13 +20,13 @@ def material(name, rgb, metal=0, rough=.73):
     shader.inputs["Roughness"].default_value = rough
     return m
 
-paint = material("Petrol blue lacquer", (.018,.36,.48), .34, .29)
-cream = material("Ivory vinyl", (.89,.75,.49), .04, .44)
+paint = material("Petrol blue lacquer", (.014,.405,.53), .25, .265)
+cream = material("Ivory vinyl", (.91,.81,.63), .035, .43)
 ochre = material("Persimmon vinyl", (.89,.183,.056), .08, .4)
-metal = material("Satin aluminum", (.46,.51,.54), .73, .31)
-dark = material("Graphite powder coat", (.038,.044,.045), .6, .44)
+metal = material("Satin aluminum", (.55,.61,.65), .64, .275)
+dark = material("Graphite powder coat", (.036,.043,.051), .53, .4)
 black = material("Seat and cabin", (.021,.025,.024), .08, .85)
-rubber = material("Tire sidewall", (.033,.026,.024), .02, .94)
+rubber = material("Tire sidewall", (.032,.022,.018), .013, .83)
 tread = material("Tire tread", (.051,.039,.031), .01, .96)
 glass = material("Blue smoke polycarbonate", (.038,.106,.127), .5, .22)
 lamp = material("Headlamps", (1,.71,.36), .18, .31)
@@ -203,6 +203,9 @@ o=mesh("Windshield",[(.787,-.79,1.284),(.787,.79,1.284),(.24,.766,1.818),(.24,-.
 for height,x,wide in [(.67,2.37,1.06),(.82,2.51,.94),(.56,-2.4,1.0),(1.59,-2.14,.79)]:
     tube("Crossmember",(x,-wide,height),(x,wide,height),.046,metal,nose if x>0 else body)
 for s in [-1,1]:
+    tube("Radiator side stay",(2.10,s*.67,.77),(2.39,s*.66,1.31),.022,metal,nose)
+    tube("Bumper diagonal",(2.41,0,.67),(2.51,s*.93,.82),.036,metal,nose)
+    box("Recovery hook",(2.5,s*.42,.70),(.125,.14,.058),ochre,nose,.016)
     tube("Bumper hoop",(2.35,s*1.06,.67),(2.51,s*.94,.82),.047,metal,nose)
     tube("Bumper support",(2.51,s*.94,.82),(2.40,s*.87,1.12),.043,metal,nose)
 tube("Lightbar",(.31,-.69,1.96),(.31,.69,1.96),.055,dark,body)
@@ -224,6 +227,8 @@ def tire(roll,side,radius=1):
     outer=side*.241*radius
     for y,r,depth,m in [(outer,.346,.017,metal),(outer+side*.012,.296,.019,dark),(outer+side*.023,.113,.027,metal)]:
         tube("Wheel face",(0,y,0),(0,y+side*depth,0),r*radius,m,roll,40)
+    tube("Polished beadlock ring",(0,outer+side*.021,0),(0,outer+side*.025,0),.339*radius,metal,roll,40)
+    tube("Dark inner hub",(0,outer+side*.024,0),(0,outer+side*.044,0),.276*radius,dark,roll,40)
     for i in range(6):
         a=i*pi/3
         x,z=.228*cos(a)*radius,.228*sin(a)*radius
@@ -277,37 +282,71 @@ bpy.ops.export_scene.gltf(filepath=str(assets/"truck.glb"),use_selection=True,ex
 def height(x,z):
     return (4.8*sin(x*pi/120+z*pi/120) + 3.1*sin(z*pi/48-x*pi/120)
             + 1.2*sin(x*pi/48+z*pi/80) + .38*sin(x*pi/20-z*pi/24)
-            + 1.48*((.5+.5*sin(x*pi/80-z*pi/30+.4))**4-.2734375))
-# Triangulated periodic tile sized for landscape streaming.
+            + 1.48*((.5+.5*sin(x*pi/80-z*pi/30+.4))**4-.2734375)
+            + 3.4*((.5+.5*sin(z*pi/48+x*pi/240+1.52))**9-.18547))
+def salt_flat(x,z):
+    shore=(.5+.5*sin(z*pi/48+x*pi/120+.27))**5
+    salt_bed=.26*sin(x*pi/80+z*pi/60)+.18*sin(z*pi/24-x*pi/40)
+    embankment=(.5+.5*cos((z+62)*pi/120))**12
+    return salt_bed+shore*.34+embankment*(4.2+2.5*sin(x*pi/48))
+
+def black_mesa(x,z):
+    ridge=(.5+.5*sin(z*pi/80-x*pi/120+1.3))**7
+    erosion=(.5+.5*sin(z*pi/30+x*pi/48-.2))**5
+    return 3.5*sin(x*pi/120-z*pi/80)+2.4*cos(z*pi/48+x*pi/60)+5.6*ridge+1.52*erosion+.24*sin(x*pi/12-z*pi/20)
+
+# Render and collision consume the identical triangulated surface.
 count=241
-verts=[(-240+i*2,240-j*2,height(-240+i*2,-240+j*2)) for j in range(count) for i in range(count)]
 faces=[]
 for j in range(count-1):
     for i in range(count-1):
         k=j*count+i
         faces += [(k,k+count,k+count+1),(k,k+count+1,k+1)]
-ground=mesh("480m dune tile",verts,faces,sand)
-for p in ground.data.polygons: p.use_smooth=True
-select_tree(ground)
-bpy.ops.export_scene.gltf(filepath=str(assets/"dunes.glb"),use_selection=True,export_animations=False)
+grounds=[]
+for slug,label,elevation in [
+    ('dunes','Red Basin dunes',height),
+    ('salt-flat','Silver Salt Flats',salt_flat),
+    ('black-mesa','Black Mesa lava field',black_mesa)
+]:
+    verts=[(-240+i*2,240-j*2,elevation(-240+i*2,-240+j*2)) for j in range(count) for i in range(count)]
+    ground=mesh(label,verts,faces,sand)
+    grounds.append(ground)
+    for face in ground.data.polygons: face.use_smooth=True
+    select_tree(ground)
+    bpy.ops.export_scene.gltf(filepath=str(assets/(slug+'.glb')),use_selection=True,export_animations=False)
 
 scenery=empty("Sandstone kit")
 for kind in range(5):
     rings=[]
-    strata=[(-3,1.06),(0,1),(5,.78),(13,.57),(19,.53),(23,.52),(26,.44),(38,.42),(40,.36),(45,.31),(47,.20),(48,.12)]
-    if kind%2==0:
-        strata=[(-3,1.13),(0,1),(3,.85),(7,.68),(11,.58),(15,.52),(20,.51),(24,.48),(29,.45),(32,.42),(34,.38)]
+    profiles=[
+        [(-3,1),(2,.92),(12,.65),(21,.49),(24,.47),(33,.35),(41,.32),(47,.24),(56,.19),(61,.11),(64,.04)],
+        [(-3,1),(1,.94),(6,.73),(11,.63),(15,.61),(21,.58),(27,.57),(30,.53),(32,.49)],
+        [(-3,1),(3,.93),(7,.81),(12,.73),(18,.59),(23,.53),(28,.54),(35,.47),(39,.39),(42,.35)],
+        [(-3,1),(3,.95),(8,.74),(16,.61),(20,.51),(26,.50),(33,.45),(38,.42),(43,.35),(46,.31),(51,.08)],
+        [(-3,1),(4,.92),(8,.80),(10,.63),(17,.51),(25,.49),(29,.43),(32,.39),(36,.16)]
+    ]
+    widths=[28,78,48,36,34]
+    depths=[22,26,39,25,21]
+    steps=74
+    radial_variation=[rng.uniform(-.04,.04) for _ in range(steps)]
+    strata=[]
+    for (lo,a),(hi,b) in zip(profiles[kind],profiles[kind][1:]):
+        strata.extend((lo+(hi-lo)*i/3,a+(b-a)*i/3) for i in range(3))
+    strata.append(profiles[kind][-1])
     for level,scale in strata:
         ring=[]
-        for j in range(52):
-            a=j*2*pi/52
-            facet=1+.18*sin(a*7+kind)+.105*sin(a*13+kind*.8)+.085*cos(a*21)+.045*sin(level*.17+a*6)
-            r=scale*facet
-            ring.append((r*cos(a)*(36+kind*2)+level*sin(kind+1)*.22,
-                         r*sin(a)*(23+kind*2)+level*cos(kind)*.07,
-                         level+sin(a*4+kind)*1.7+rng.uniform(-.8,.8)))
+        for j in range(steps):
+            a=j*2*pi/steps
+            facet=1+.17*sin(a*5+kind)+.11*sin(a*11+kind*.8)+.054*cos(a*21)+.064*sin(level*.26+a*8)
+            radial=scale*(facet+radial_variation[j])
+            crest=(1.5*sin(a*4+kind)+.84*cos(a*9))*min(1,(level+3)/15)
+            ring.append((radial*cos(a)*widths[kind]+level*sin(kind+1)*.19,
+                         radial*sin(a)*depths[kind]+level*cos(kind)*.12,
+                         level+crest+rng.uniform(-.47,.47)))
         rings.append(ring)
-    profile(f"Butte {kind+1}",rings,stone,scenery)
+    rock=profile(f"Butte {kind+1}",rings,stone,scenery)
+    for polygon in rock.data.polygons:
+        polygon.use_smooth=polygon.loop_total==4
 select_tree(scenery)
 bpy.ops.export_scene.gltf(filepath=str(assets/"sandstone.glb"),use_selection=True,export_animations=False)
 
@@ -342,7 +381,7 @@ scene=bpy.context.scene
 scene.frame_start=1
 scene.frame_end=45
 scene.frame_set(1)
-ground.hide_set(True)
+for ground in grounds: ground.hide_set(True)
 scenery.hide_set(True)
 for child in scenery.children: child.hide_set(True)
 for child in [set_dressing,*set_dressing.children_recursive]: child.hide_set(True)

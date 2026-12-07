@@ -103,13 +103,20 @@ export function mountCarKits(root,asset){
     const jets=models[0].getObjectByName(id+'_jets');
     const flash=models[0].getObjectByName(id+'_flash');
     const muzzle=models[0].getObjectByName(id+'_muzzle');
+    const carriage=muzzle?.parent;
+    const swivel=carriage ? new THREE.Group() : null;
+    if(swivel){
+      carriage.parent.add(swivel);
+      swivel.add(carriage);
+      swivel.rotation.order='YXZ';
+    }
     if(jets) jets.visible=false;
     if(flash) flash.visible=false;
     for(const action of motion){
       if(slot==='engine' || slot==='boost') action.play();
       else action.setLoop(THREE.LoopOnce,1);
     }
-    return {id,models,mixer,motion,pose,jets,flash,muzzle,clock,intensity,effects,flashLeft:0,travel:0};
+    return {id,models,mixer,motion,pose,jets,flash,muzzle,swivel,clock,intensity,effects,flashLeft:0,travel:0};
   }
 
   function endTireTest(){
@@ -145,7 +152,7 @@ export function mountCarKits(root,asset){
     const entry=equipped.get(slot);
     if(!entry) return;
     for(const action of entry.motion) action.reset().play();
-    if(entry.flash) entry.flashLeft=.15;
+    if(entry.flash) entry.flashLeft=slot==='weapon'?.093:.15;
   }
 
   function preview(slot){
@@ -201,6 +208,10 @@ export function mountCarKits(root,asset){
     get previewing(){return previewLeft>0;},
     get hasEngine(){return equipped.has('engine');},
     fittedNode(slot){return equipped.get(slot)?.models[0];},
+    aimWeapon(yaw,pitch){
+      const swivel=equipped.get('weapon')?.swivel;
+      if(swivel) swivel.rotation.set(0,-yaw,pitch,'YXZ');
+    },
     muzzle(target){return equipped.get('weapon')?.muzzle?.getWorldPosition(target);},
     dispose(){for(const [slot,entry] of equipped) remove(slot,entry);}
   };

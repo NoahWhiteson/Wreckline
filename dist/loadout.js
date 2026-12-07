@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import {factoryBoost,factoryPulse} from './car-build.js?v=durability-1';
+import {factoryBoost,factoryPulse} from './car-build.js?v=mounted-1';
 const weapons={
   pulse:factoryPulse,
   smoke:{charges:2,cooldown:5.5},
@@ -8,10 +8,9 @@ const weapons={
 };
 const {clamp}=THREE.MathUtils;
 
-export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
+export function createLoadout(scene,terrainHeight,maps,announce,gun) {
   const tool=Object.fromEntries(Object.entries(weapons).map(([name,spec])=>[name,{...spec,left:spec.charges,delay:0,failed:false}]));
-  if(mounted) Object.assign(tool.pulse,{charges:mounted.charges,left:mounted.charges,cooldown:mounted.cooldown});
-  const state={fuel:1,boosting:false,tool,available:false,boostAvailable:false,selected:'pulse',guard:0};
+  const state={fuel:1,boosting:false,tool,available:false,boostAvailable:false,selected:'pulse',guard:0,gun:gun?.state};
   const requests=new Set();
   const pulse=new THREE.Mesh(
     new THREE.RingGeometry(.84,1,64).rotateX(-Math.PI/2),
@@ -27,18 +26,6 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     scene.add(sprite);
     return sprite;
   }):[];
-  const beams=mounted?Array.from({length:2},()=>{
-    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.015,.038,1,8),new THREE.MeshBasicMaterial({
-      color:mounted.color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false
-    }));
-    mesh.visible=false;
-    scene.add(mesh);
-    return mesh;
-  }):[];
-  const up=new THREE.Vector3(0,1,0);
-  const origin=new THREE.Vector3(), forward=new THREE.Vector3(), target=new THREE.Vector3();
-  const aim=new THREE.Vector3(), trail=new THREE.Vector3(), side=new THREE.Vector3();
-  let beamAge=1,beamCount=0;
   let recharge=0,empty=false,pulseAge=10;
   const smoke={age:10,x:0,z:0};
   const life=3.8;
@@ -54,9 +41,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     empty=false;
     recharge=0;
     pulseAge=smoke.age=10;
-    beamAge=1;
-    beamCount=0;
-    for(const beam of beams) beam.visible=false;
+    gun?.reset();
     pulse.visible=false;
     for(const sprite of sprites) sprite.visible=false;
     for(const item of Object.values(tool)) {
@@ -87,70 +72,6 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     announce(total ? 'Pulse hit '+total+(total===1?' rival':' rivals') : 'Pulse fired');
   }
 
-  function terrainFraction(start,end){
-    for(let i=1;i<=8;i++){
-      const t=i/8;
-      const x=THREE.MathUtils.lerp(start.x,end.x,t);
-      const z=THREE.MathUtils.lerp(start.z,end.z,t);
-      if(THREE.MathUtils.lerp(start.y,end.y,t)<terrainHeight(x,z)+.06) return t;
-    }
-    return 1;
-  }
-
-  function trace(index,start,end){
-    const beam=beams[index];
-    trail.subVectors(end,start);
-    beam.scale.y=trail.length();
-    beam.position.copy(start).lerp(end,.5);
-    beam.quaternion.setFromUnitVectors(up,trail.normalize());
-  }
-
-  function fireMounted(player,rivals,time){
-    const position=player.sim.rigid.translation();
-    if(player.kits?.muzzle(origin)) origin.sub(player.position).add(position);
-    else origin.copy(position).addScaledVector(up,2.2);
-    forward.copy(player.sim.heading).setY(0).normalize();
-    side.crossVectors(forward,up).normalize();
-    const targets=[];
-    for(const rival of rivals){
-      if(rival===player || rival.exploded || rival.finishTime!==null) continue;
-      aim.copy(rival.sim.rigid.translation()).addScaledVector(up,1.24);
-      trail.subVectors(aim,origin);
-      const distance=trail.length();
-      if(distance>mounted.range || distance<.1 ||
-          forward.dot(trail)/distance<mounted.cone || terrainFraction(origin,aim)<1) continue;
-      targets.push({rival,distance,point:aim.clone()});
-    }
-    targets.sort((a,b)=>a.distance-b.distance);
-    const spread=mounted.charges===6;
-    beamCount=spread?2:1;
-    for(let i=0;i<beamCount;i++){
-      aim.copy(origin).addScaledVector(side,spread?(i===0?-.195:.195):0);
-      const hit=targets[i];
-      if(hit){
-        const sim=hit.rival.sim;
-        const body=sim.rigid;
-        const speed=body.linvel();
-        const drag=body.mass()*mounted.impulse;
-        body.applyImpulse({x:-speed.x*drag,y:0,z:-speed.z*drag},true);
-        hit.rival.disruptedUntil=Math.max(hit.rival.disruptedUntil,time+mounted.disable);
-        const damage=mounted.damage*(1-hit.distance/mounted.range*.42);
-        sim.damage=Math.min(1,sim.damage+damage);
-        target.copy(hit.point);
-        onHit?.({point:target,tangent:trail.copy(forward).multiplyScalar(2),normal:forward});
-      } else {
-        target.copy(aim).addScaledVector(forward,mounted.range);
-        if(spread) target.addScaledVector(side,i===0?-2:2);
-        target.lerp(aim,1-terrainFraction(aim,target));
-      }
-      trace(i,aim,target);
-    }
-    beamAge=0;
-    player.kits?.trigger('weapon');
-    const hits=Math.min(beamCount,targets.length);
-    announce(hits?mounted.label+' hit '+hits+(hits===1?' rival':' rivals'):mounted.label+' fired');
-  }
-
   function triggerSmoke(player) {
     const pos=player.sim.rigid.translation();
     const direction=player.sim.heading;
@@ -163,7 +84,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
   function step(dt,time,player,rivals,input,boost=factoryBoost) {
     state.available=input.live;
     state.boostAvailable=input.live && player.partHealth.boost.hp>0;
-    tool.pulse.failed=player.partHealth.weapon.hp===0;
+    tool.pulse.failed=Boolean(gun) || player.partHealth.weapon.hp===0;
     tool.smoke.failed=player.partHealth.smoke.hp===0;
     tool.guard.failed=player.partHealth.guard.hp===0;
     state.guard=tool.guard.failed?0:Math.max(0,state.guard-dt);
@@ -179,15 +100,16 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     }
     for(const item of Object.values(tool)) item.delay=Math.max(0,item.delay-dt);
     for(const name of requests){
+      if(name==='gun'){
+        if(input.live && player.partHealth.weapon.hp>0) gun?.start();
+        continue;
+      }
       const item=tool[name];
       if(!input.live || !item || item.failed || !item.left || item.delay>0) continue;
       item.left--;
       item.delay=item.cooldown;
       state.selected=name;
-      if(name==='pulse'){
-        if(mounted) fireMounted(player,rivals,time);
-        else triggerPulse(player,rivals,time);
-      }
+      if(name==='pulse') triggerPulse(player,rivals,time);
       if(name==='smoke') triggerSmoke(player);
       if(name==='guard'){
         state.guard=item.cooldown;
@@ -196,7 +118,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     }
     requests.clear();
     pulseAge+=dt;
-    beamAge+=dt;
+    gun?.step(dt,time,player,rivals,input.live,input.steer);
     smoke.age+=dt;
     if(smoke.age>=life) return;
     for(const rival of rivals){
@@ -207,12 +129,8 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     }
   }
 
-  function draw(view) {
-    for(let i=0;i<beams.length;i++){
-      const beam=beams[i];
-      beam.visible=i<beamCount && beamAge<.17;
-      if(beam.visible) beam.material.opacity=1-beamAge/.17;
-    }
+  function draw(view,dt) {
+    gun?.draw(dt);
     pulse.visible=pulseAge<.38;
     if(pulse.visible){
       pulse.scale.setScalar(1.5+15*pulseAge/.38);

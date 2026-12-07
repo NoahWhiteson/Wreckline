@@ -407,3 +407,31 @@ kbd {
   #part-meters { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .part-meter-track span { transition: none; } }
+
+.gun-status {
+  position: absolute;
+  right: 0;
+  bottom: clamp(128px, 19vw, 290px);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #111d28e3;
+  color: #f5f9fc;
+  font-size: .72rem;
+  font-weight: 740;
+  text-align: left;
+  white-space: nowrap;
+}
+.gun-status kbd { color: #8ed9ff; }
+#gun-timer { color: #bfd9e8; font-size: .67rem; font-variant-numeric: tabular-nums; }
+.gun-status[data-status="Firing"] #gun-timer { color: #ffda8e; }
+.gun-track { grid-column: 1/-1; height: 3px; background: #7996a24b; }
+.gun-track span { display: block; width: var(--gun-level,100%); height: 100%; background: #87d9ff; }
+.gun-status[data-status="Firing"] .gun-track span { background: #ffc46f; }
+.gun-status[data-status="Lost"] .gun-track span { width: 0; }
+@media (max-width: 540px) { .gun-status { bottom: clamp(122px, 32vw, 155px); } }
+@media (max-height: 420px) { .gun-status { bottom: 122px; } }

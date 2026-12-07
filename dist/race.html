@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#10171d">
   <meta name="description" content="Race off-road cars across dunes, salt flats, and grasslands.">
   <title>Wreckline | Desert Sprint</title>
-  <link rel="stylesheet" href="./style.css?v=part-health-1">
+  <link rel="stylesheet" href="./style.css?v=mounted-1">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
-  <script type="module" src="./drive.js?v=part-health-1"></script>
+  <script type="module" src="./drive.js?v=mounted-2"></script>
 </head>
 <body>
   <main id="sim" aria-label="Wreckline off-road racing game">
@@ -42,11 +42,12 @@
         <div class="guide" aria-label="Keyboard controls">
           <span><kbd>W</kbd><kbd>S</kbd> Throttle / brake</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span>
           <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>
+          <span id="gun-controls" hidden><kbd>F</kbd> Fire mounted gun · steer to bias aim</span>
         </div>
         <div class="actions race-equipment" aria-label="Equipment">
           <button id="pulse" type="button" aria-describedby="pulse-status" disabled><kbd>Q</kbd> <span id="primary-tool-name">Pulse</span> <strong>3</strong><small id="pulse-status" class="sr-only">Ready</small></button>
           <button id="smoke" type="button" aria-describedby="smoke-status" disabled><kbd>E</kbd> Smoke <strong>2</strong><small id="smoke-status" class="sr-only">Ready</small></button>
-          <button id="guard" type="button" aria-describedby="guard-status" disabled><kbd>F</kbd> Guard <strong>1</strong><small id="guard-status" class="sr-only">Ready</small></button>
+          <button id="guard" type="button" aria-describedby="guard-status" disabled><kbd>G</kbd> Guard <strong>1</strong><small id="guard-status" class="sr-only">Ready</small></button>
         </div>
         </div>
       </details>
@@ -107,6 +108,10 @@
           <span class="sr-only" id="boost-value">100% boost</span>
         </button>
       </section>
+      <button type="button" class="gun-status" id="gun" title="Fire with F. Steer to bias aim." hidden disabled>
+        <kbd>F</kbd><span id="gun-name"></span><strong id="gun-timer">Ready</strong>
+        <span class="gun-track" aria-hidden="true"><span></span></span>
+      </button>
       <section class="speedometer" aria-label="Speedometer">
         <svg class="speed-dial" id="speed-dial" viewBox="0 0 240 240" aria-hidden="true"></svg>
         <div class="speed-readout"><output id="speed" aria-label="Speed in kilometres per hour" aria-live="off">0</output><span>km/h</span></div>

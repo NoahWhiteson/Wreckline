@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import RAPIER from './vendor/rapier.mjs';
-import {factoryCar} from './car-build.js?v=durability-1';
+import {factoryCar} from './car-build.js?v=mounted-1';
 
 export const STEP = 1 / 120;
 export const RADIUS = .424;
+const FLAT_RADIUS=.348;
 const WHEEL_INERTIA=7.1;
 export const WHEEL_MASS=factoryCar.wheelMass;
 const TRAVEL = .16;
@@ -39,7 +40,7 @@ export function vehiclePanel(key,profile){
   const mountedMass=key==='hood'?profile?.engine?.mass:key==='rear'?profile?.boost?.mass:0;
   return {...panel,at:[panel.at[0]+extension,panel.at[1],panel.at[2]],
     size:[panel.size[0]+extension,panel.size[1],panel.size[2]],
-    mass:panel.mass-(profile?.panelSavings[key]??0)-(mountedMass??0)-(key==='roof'?(profile?.roofSaving??0):0)};
+    mass:panel.mass-(profile?.panelSavings?.[key]??0)-(mountedMass??0)-(key==='roof'?(profile?.roofSaving??0):0)};
 }
 
 export function equippedPanels(profile){
@@ -131,7 +132,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
         .setRestitution(.22).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         .setContactForceEventThreshold(1800).setCollisionGroups(pack(TIRE,TRUCK|TIRE|DEBRIS)),rigid);
       partHandles.set(tire.handle,'wheel'+i);
-      tires.push({collider:tire,x,z,y:HARDPOINT-REST,omega:0,angle:0});
+      tires.push({collider:tire,x,z,y:HARDPOINT-REST,omega:0,angle:0,radius:RADIUS,flat:false,rimHealth:48});
       controller.setWheelMaxSuspensionTravel(i,TRAVEL);
       controller.setWheelMaxSuspensionForce(i,12500);
       controller.setWheelSuspensionStiffness(i,front?24.9:27.0);
@@ -253,7 +254,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
       const index=frontLoad>=rearLoad?outside:outside+2;
       const contact=controller.wheelContactPoint(index);
       const surface=controller.wheelContactNormal(index);
-      if(contact && surface && controller.wheelIsInContact(index) && !v.loss[index]){
+      if(contact && surface && controller.wheelIsInContact(index) && !v.loss[index] && !v.tires[index].flat){
         groundNormal.copy(surface);
         const bank=Math.max(0,groundNormal.dot(side)*-Math.sign(lateral));
         const loading=THREE.MathUtils.smoothstep(frontLoad+rearLoad,rigid.mass()*3.2,rigid.mass()*7.1);
@@ -269,6 +270,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
       const front=i<2;
       const driveBias=front?.63:1.37;
       const slipping=hand && !front;
+      const tire=v.tires[i];
       const normalLoad=(controller.wheelSuspensionForce(i) || 4780)/4780;
       const loadFactor=clamp(Math.pow(Math.max(.35,normalLoad),-.14),.80,1.16);
       const traction=(1.36-v.damage*.34-drifting*.19)*grip*loadFactor*v.tireGrip;
@@ -278,16 +280,15 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
       const inner=i%2===Number(steerAngle>0);
       const angle=front ? Math.sign(steerAngle)*Math.atan(3.02/(turnRadius+(inner?-WHEEL_Z:WHEEL_Z))) : 0;
       controller.setWheelSteering(i,angle);
-      const tire=v.tires[i];
       if(front && !v.loss[i] && Math.abs(angle-tire.angle)>.003){
         axleRotation.copy(steeringRotation.setFromAxisAngle(upAxis,angle)).multiply(axleBase);
         tire.collider.setRotationWrtParent(axleRotation);
         tire.angle=angle;
       }
-      controller.setWheelEngineForce(i,v.loss[i] || v.up.y<-.18 ? 0 : engine*driveBias*(slipping?.10:1));
+      controller.setWheelEngineForce(i,v.loss[i] || v.up.y<-.18 ? 0 : engine*driveBias*(slipping?.10:tire.flat?.25:1));
       controller.setWheelBrake(i,v.loss[i] ? 0 : brakeImpulse*(front?1.22:.78)+(slipping?155:0));
-      controller.setWheelSideFrictionStiffness(i,v.loss[i] ? 0 : slipping?.42:sideGrip*1.13*(1-settling*.43));
-      controller.setWheelFrictionSlip(i,v.loss[i] ? 0 : slipping?.60:traction);
+      controller.setWheelSideFrictionStiffness(i,v.loss[i] ? 0 : slipping?.42:sideGrip*(tire.flat?.39:1.13)*(1-settling*.43));
+      controller.setWheelFrictionSlip(i,v.loss[i] ? 0 : slipping?.60:traction*(tire.flat?.42:1));
     }
     controller.updateVehicle(STEP,undefined,pack(TERRAIN,TERRAIN));
     v.contacts=0;
@@ -309,12 +310,12 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
         tire.y=y;
       }
       const wheelSpeed=speed+(i%2===0 ? 1 : -1)*WHEEL_Z*v.preAngular.y;
-      const target=wheelSpeed/RADIUS;
+      const target=wheelSpeed/tire.radius;
       const force=controller.wheelEngineForce(i) ?? 0;
-      const drive=force*RADIUS/v.wheelInertia;
+      const drive=force*tire.radius/v.wheelInertia;
       const feed=controller.wheelForwardImpulse(i) ?? 0;
       if(hasGrip){
-        tire.omega+=drive*STEP-feed*RADIUS/v.wheelInertia;
+        tire.omega+=drive*STEP-feed*tire.radius/v.wheelInertia;
         tire.omega=damp(tire.omega,target,16,STEP);
         if(brake || hand || parkingBrake){
           const lock=hand&&i>1?22:parkingBrake?40:brake*4.5;
@@ -325,7 +326,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
         tire.omega=damp(tire.omega,0,brake?4:.34,STEP)+drive*STEP;
         tire.omega=clamp(tire.omega,-130,130);
       }
-      v.wheelSlip[i]=hasGrip?Math.abs(tire.omega*RADIUS-wheelSpeed):0;
+      v.wheelSlip[i]=hasGrip?Math.abs(tire.omega*tire.radius-wheelSpeed):0;
       v.wheelSpin[i]=(v.wheelSpin[i]+STEP*tire.omega)%(Math.PI*2);
     }
     // Restore the contact-height component of tire forces for chassis roll.
@@ -346,6 +347,20 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
   function wheelHeight(v,i) {
     const length=v.controller.wheelSuspensionLength(i) ?? REST;
     return HARDPOINT-clamp(length,REST-TRAVEL,REST+TRAVEL);
+  }
+  function punctureWheel(v,i){
+    const tire=v.tires[i];
+    if(v.loss[i] || tire.flat) return false;
+    tire.flat=true;
+    tire.radius=FLAT_RADIUS;
+    v.controller.setWheelRadius(i,tire.radius);
+    tire.collider.setShape(RAPIER.ColliderDesc.roundCylinder(.105,tire.radius-.04,.04).shape);
+    tire.collider.setFriction(.36);
+    return true;
+  }
+  function shotContact(origin,direction,range,shooter){
+    return world.castRayAndGetNormal(new RAPIER.Ray(origin,direction),range,true,
+      undefined,undefined,undefined,shooter.rigid);
   }
   function loseWheel(v,i) {
     v.loss[i]=true;
@@ -475,6 +490,6 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
       });
     });
   }
-  return {stream,makeVehicle,updateVehicle,wheelHeight,loseWheel,losePanel,deformPanel,addFragment,addLandmark,impact,
+  return {stream,makeVehicle,updateVehicle,wheelHeight,loseWheel,punctureWheel,shotContact,losePanel,deformPanel,addFragment,addLandmark,impact,
     removeFragment,removeVehicle,removeLandmark:collider=>world.removeCollider(collider,false),step};
 }

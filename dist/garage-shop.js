@@ -1,6 +1,6 @@
 import {readGameSettings} from './game-settings.js';
 import {sprintCourses} from './sprint-records.js';
-import {carParts,garageTraits,paintColors,partHealthCapacity,readCarBuild,saveCarBuild} from './car-build.js?v=durability-1';
+import {carParts,garageTraits,paintColors,partHealthCapacity,readCarBuild,saveCarBuild} from './car-build.js?v=mounted-1';
 
 const traits={
   weight:{label:'Weight',min:1450,max:1700,unit:'kg',help:'Total fitted mass'},

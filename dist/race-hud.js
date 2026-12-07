@@ -154,8 +154,9 @@ function buildPartMeter(part){
   track.append(document.createElement('span'));
   row.append(name,hp,track);
   return {row,update(){
-    hp.textContent=Math.ceil(part.hp)+' / '+part.max;
+    hp.textContent=part.status??(Math.ceil(part.hp)+' / '+part.max);
     row.setAttribute('aria-valuenow',String(Math.ceil(part.hp)));
+    if(part.status) row.setAttribute('aria-valuetext',part.status);
     row.style.setProperty('--part-health',part.hp/part.max*100+'%');
     row.dataset.condition=part.hp===0?'lost':part.hp<part.max*.34?'critical':part.hp<part.max*.67?'worn':'good';
   }};
@@ -227,10 +228,11 @@ export function createRaceHud(endless) {
   const setHealth=ringUpdater(get('health-meter'),100);
   const setEngine=ringUpdater(get('engine-meter'),6550);
   const setBoost=ringUpdater(boost,100);
-  const toolButtons={pulse:get('pulse'),smoke:get('smoke'),guard:get('guard')};
-  const equipment=Object.entries(toolButtons).map(([key,button])=>({
+  const toolButtons={pulse:get('pulse'),smoke:get('smoke'),guard:get('guard'),gun:get('gun')};
+  const equipment=Object.entries(toolButtons).filter(([key])=>key!=='gun').map(([key,button])=>({
     key,button,value:button.querySelector('strong'),status:button.querySelector('small')
   }));
+  const gunName=get('gun-name'),gunTimer=get('gun-timer');
   const banner=get('race-message'),bannerLive=get('race-message-live');
   const countdown=get('race-countdown');
   const setCountdown=createRollingValue(countdown,reduceMotion,440);
@@ -305,6 +307,23 @@ export function createRaceHud(endless) {
     }
   }
 
+  function updateGun(state){
+    const button=toolButtons.gun;
+    const gun=state.gun;
+    button.hidden=!gun;
+    if(!gun) return;
+    const status=gun.failed?'Lost':gun.active>0?'Firing':gun.reload>0?'Reloading':'Ready';
+    const time=gun.failed?0:gun.active>0?gun.active:gun.reload;
+    const ratio=gun.failed?0:gun.active>0?gun.active/gun.duration:gun.reload>0?1-gun.reload/gun.reloadTime:1;
+    text(gunName,gun.label);
+    text(gunTimer,time>0?status+' '+Math.ceil(time)+'s':status);
+    const disabled=!state.available || status!=='Ready';
+    const level=Math.round(ratio*100)+'%';
+    if(button.disabled!==disabled) button.disabled=disabled;
+    if(button.dataset.status!==status) button.dataset.status=status;
+    if(button.style.getPropertyValue('--gun-level')!==level) button.style.setProperty('--gun-level',level);
+  }
+
   function updateEquipment(state,dt){
     const fuel=Math.round(state.fuel*100);
     setBoost(state.fuel*100,dt);
@@ -332,7 +351,7 @@ export function createRaceHud(endless) {
   }
 
   return {
-    toolButtons,parts,
+    toolButtons,parts,driverName:index=>competitors[index],
     announce,
     showMessage,
     update(data){
@@ -348,6 +367,7 @@ export function createRaceHud(endless) {
       else setLap(data.lap);
       standings(data.order,data.rank,data.now);
       updateEquipment(data.loadout,data.dt);
+      updateGun(data.loadout);
       parts.refresh(data.now);
       if(noticeTime && data.now>=noticeTime) announce('');
     }

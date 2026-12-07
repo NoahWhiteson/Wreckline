@@ -20,9 +20,9 @@ export const carParts=Object.freeze({
     wedge:{health:204,label:'Plow Wedge',detail:'Wide, heavy ram',impact:1.22,protection:.24,reach:.29,mass:29}
   }},
   weapon:{label:'Weapon',stock:'Pulse field',stockHealth:103,view:'front',kits:{
-    rivet:{health:124,label:'Rivet Cannon',detail:'4 × focused shots',color:0xffb654,range:39,cone:.982,impulse:.23,damage:.15,disable:1.05,charges:4,cooldown:1.15,mass:22},
-    twinshot:{health:106,label:'Twin Pulse',detail:'6 × spread shots',color:0x64e9ff,range:30,cone:.947,impulse:.16,damage:.095,disable:.72,charges:6,cooldown:.69,mass:25},
-    arc:{health:94,label:'Arc Driver',detail:'3 × long stuns',color:0xd19aff,range:35,cone:.967,impulse:.09,damage:.07,disable:2.25,charges:3,cooldown:1.80,mass:28}
+    rivet:{health:124,label:'Rivet Cannon',detail:'Focused fire',color:0xffb654,range:43,interval:.18,scatter:.022,tireDamage:57,damage:.020,mass:22},
+    twinshot:{health:106,label:'Twin Pulse',detail:'Fast alternating fire',color:0x64e9ff,range:37,interval:.12,scatter:.032,tireDamage:42,damage:.015,barrels:2,mass:25},
+    arc:{health:94,label:'Arc Driver',detail:'Heavy bursts',color:0xd19aff,range:42,interval:.24,scatter:.024,tireDamage:72,damage:.025,mass:28}
   }},
   hood:{label:'Hood',stock:'Steel hood',stockHealth:106,view:'front',paint:true,upgrade:'Alloy hood',health:90,detail:'−10 kg',saving:10,finish:'#99928a'},
   roof:{label:'Roof',stock:'Steel roof',stockHealth:122,paint:true,upgrade:'Alloy roof',health:105,detail:'−9 kg',saving:9,finish:'#979fa8'},
@@ -96,7 +96,7 @@ export function garageTraits(build,map){
     Object.values(setup.panelSavings).reduce((total,saving)=>total+saving,0);
   // Offense combines total charge capacity, damage, slowing and disruption.
   const pulseScore=factoryPulse.charges*((factoryPulse.minSlow+factoryPulse.maxSlow)*.19+factoryPulse.disable*.055);
-  const weaponScore=weapon?weapon.charges*(weapon.damage+weapon.impulse*.38+weapon.disable*.055)/pulseScore:1;
+  const weaponScore=weapon?(3/weapon.interval)*(weapon.damage*1.45+weapon.tireDamage*.00062)/pulseScore:1;
   const boostScore=.54*(boost.force-1)/(factoryBoost.force-1)+.30*factoryBoost.drain/boost.drain+
     .16*boost.refill/factoryBoost.refill;
   return {

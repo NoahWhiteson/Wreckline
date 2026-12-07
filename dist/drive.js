@@ -2,18 +2,19 @@ import * as THREE from 'three';
 import {createNitrousEffect} from './nitrous.js?v=zip-1';
 import {vehicleConditions,reduceCondition,contactDamage,frontCrashStrength} from './part-health.js?v=1';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import {createPhysics, STEP, PANELS, RADIUS, vehiclePanel, equippedPanels} from './physics.js?v=durability-1';
+import {createPhysics, STEP, PANELS, RADIUS, vehiclePanel, equippedPanels} from './physics.js?v=mounted-1';
 import {course, map, endless, setupCourseControls, createSurfaceHeight, TILE_SPAN} from './courses.js?v=ring-hud-1';
 import {dentBody, crashSeverity} from './crash.js?v=critical-blast-1';
 import {createGrasslandDressing} from './grasslands.js';
-import {createRaceHud} from './race-hud.js?v=durability-1';
+import {createRaceHud} from './race-hud.js?v=mounted-2';
 import {createRaceCamera} from './race-camera.js?v=boost-view-1';
-import {createLoadout} from './loadout.js?v=durability-1';
+import {createLoadout} from './loadout.js?v=mounted-1';
+import {createMountedGun} from './mounted-gun.js?v=2';
 import {saveSprintTime} from './sprint-records.js';
 import {readGameSettings,saveGameSettings} from './game-settings.js';
-import {readCarBuild,carPerformance,factoryBoost,factoryCar} from './car-build.js?v=durability-1';
+import {readCarBuild,carPerformance,factoryBoost,factoryCar} from './car-build.js?v=mounted-1';
 import {bindCarParts} from './car-parts.js?v=workshop-1';
-import {loadCarKits,mountCarKits} from './car-kits.js?v=durability-1';
+import {loadCarKits,mountCarKits} from './car-kits.js?v=mounted-1';
 import {createVehicleWear} from './vehicle-wear.js?v=durability-1';
 import {cameraEffectCulling,createTerrainLod,distanceToTile} from './scenery-lod.js?v=camera-culling-1';
 import {createDustDepth,dustTerrainProxy} from './dust-depth.js?v=critical-blast-1';
@@ -42,7 +43,7 @@ const down = action => Array.from(held.values()).includes(action);
 let resetDrive = () => {};
 let requestEquipment=()=>{};
 let cycleCamera=()=>{};
-const equipmentKeys={KeyQ:'pulse',KeyE:'smoke',KeyF:'guard'};
+const equipmentKeys={KeyQ:'pulse',KeyE:'smoke',KeyF:'gun',KeyG:'guard'};
 window.addEventListener('keydown', event => {
   if(event.target instanceof HTMLSelectElement) return;
   if(event.code==='KeyV' && !event.altKey && !event.ctrlKey && !event.metaKey){
@@ -161,6 +162,28 @@ function playBlastSound(){
   filter.frequency.exponentialRampToValueAtTime(114,audio.currentTime+.43);
   level.gain.value=.31;
   source.connect(filter).connect(level).connect(audio.destination);
+  source.start();
+}
+
+let shotNoise;
+function playWeaponSound(spec){
+  if(!soundEnabled || audio?.state!=='running') return;
+  if(!shotNoise){
+    shotNoise=audio.createBuffer(1,Math.floor(audio.sampleRate*.15),audio.sampleRate);
+    const samples=shotNoise.getChannelData(0);
+    for(let i=0;i<samples.length;i++) samples[i]=(Math.random()*2-1)*Math.exp(-i/samples.length*5);
+  }
+  const now=audio.currentTime;
+  const source=audio.createBufferSource();
+  const filter=audio.createBiquadFilter();
+  const volume=audio.createGain();
+  source.buffer=shotNoise;
+  source.playbackRate.value=spec?.barrels===2?1.23:spec?1.02:.78;
+  filter.type='lowpass';
+  filter.frequency.setValueAtTime(spec?3250:1480,now);
+  filter.frequency.exponentialRampToValueAtTime(spec?530:230,now+.10);
+  volume.gain.value=spec?.barrels===2 ? .105 : spec ? .15 : .24;
+  source.connect(filter).connect(volume).connect(audio.destination);
   source.start();
 }
 
@@ -383,10 +406,6 @@ async function start() {
   const hotDebris=createBlastDebris(scene,terrainHeight);
   const cinder=new THREE.MeshStandardMaterial({color:0x25201c,roughness:.93,metalness:.25});
   const wear=createVehicleWear(scene,terrainHeight);
-  const loadout=createLoadout(scene,terrainHeight,atmosphere.dust,raceHud.announce,playerPerformance.weapon,
-    hit=>sparks.burst(hit,16,5.2));
-  if(playerPerformance.weapon) document.querySelector('#primary-tool-name').textContent=playerPerformance.weapon.label;
-  requestEquipment=loadout.request;
   const depthTerrain=dustDepth?dustTerrainProxy(terrainHeight,TILE_SPAN):null;
   const farTerrain=createTerrainLod(dune.geometry,TILE_SPAN);
   const effectView=cameraEffectCulling(camera);
@@ -399,6 +418,13 @@ async function start() {
     return tile;
   });
   const physics=await createPhysics(dune.geometry,course);
+  const gun=playerPerformance.weapon
+    ? createMountedGun(scene,playerPerformance.weapon,physics.shotContact,gunImpact,playWeaponSound)
+    : null;
+  const loadout=createLoadout(scene,terrainHeight,atmosphere.dust,raceHud.announce,gun);
+  document.querySelector('#pulse').hidden=Boolean(gun);
+  document.querySelector('#gun-controls').hidden=!gun;
+  requestEquipment=loadout.request;
   const template=vehicle.scene.children[0];
   const carBounds=new THREE.Box3().setFromObject(template).getBoundingSphere(new THREE.Sphere());
   // Include full suspension travel, displaced panels, and the rally mast.
@@ -636,6 +662,8 @@ async function start() {
       mount.position.y=physics.wheelHeight(driver.sim,i);
       mount.rotation.y=driver.sim.controller.wheelSteering(i) ?? 0;
       roll.rotation.z=-driver.sim.wheelSpin[i];
+      const squash=driver.sim.tires[i].radius/RADIUS;
+      roll.scale.set(squash,squash,1);
     }
     driver.root.updateMatrixWorld(true);
   }
@@ -707,6 +735,7 @@ async function start() {
     const key='wheel'+index;
     const mount=driver.joints[index].mount;
     driver.partHealth[key].hp=0;
+    driver.partHealth[key].status='Detached';
     reportCondition(driver,key);
     physics.loseWheel(driver.sim,index);
     sever(driver,mount,mount.position.clone(),v3(RADIUS,RADIUS,.145),driver.sim.wheelMass,
@@ -715,12 +744,51 @@ async function start() {
   }
   function damageComponent(driver,key,damage,ejection,strength,highlight=false){
     const part=driver.partHealth[key];
-    if(part.hp<=0 || damage<=0) return;
+    if(part.hp<=0){
+      if(part.status==='Flat'){
+        const index=Number(key.at(-1));
+        const tire=driver.sim.tires[index];
+        tire.rimHealth-=damage;
+        if(tire.rimHealth<=0) breakWheel(driver,index,ejection,strength);
+      }
+      return;
+    }
+    if(damage<=0) return;
     if(reduceCondition(part,damage)){
       if(driver.panels[key]) breakPanel(driver,key,ejection,strength);
       else if(key.startsWith('wheel')) breakWheel(driver,Number(key.at(-1)),ejection,strength);
     }
     reportCondition(driver,key,highlight);
+  }
+  function impactZone(point){
+    if(point.y>1.72) return 'roof';
+    if(point.x>.62 && point.y>1.24) return 'hood';
+    if(Math.abs(point.z)>.75*Math.abs(point.x)) return point.z>=0?'left':'right';
+    return point.x>=0?'front':'rear';
+  }
+  function gunImpact(rival,part,point,normal,spec){
+    const outward=v3().copy(normal);
+    sparks.burst({point,tangent:v3(),normal:outward},rival?9:5,4);
+    if(!rival || rival.exploded || rival.finishTime!==null) return;
+    const key=part??impactZone(rival.root.worldToLocal(impactLocal.copy(point)));
+    if(key.startsWith('wheel')){
+      const tire=rival.partHealth[key];
+      if(reduceCondition(tire,spec.tireDamage) && physics.punctureWheel(rival.sim,Number(key.at(-1)))){
+        tire.status='Flat';
+        sparks.burst({point,tangent:v3().copy(rival.sim.rigid.linvel()).multiplyScalar(.25),normal:outward},26,7);
+        const velocity=rival.sim.rigid.linvel();
+        for(let i=0;i<6;i++){
+          puff(point.x+(rand()-.5)*.54,point.z+(rand()-.5)*.54,.62+rand()*.33,
+            velocity.x,velocity.z,rand()*.09,point.y-.23);
+        }
+        playWeaponSound();
+        raceHud.announce(raceHud.driverName(rival.index)+' · '+tire.label.toLowerCase()+' popped');
+      }
+      reportCondition(rival,key,true);
+      return;
+    }
+    damageComponent(rival,key,spec.damage*560,outward,.19);
+    rival.sim.damage=clamp(rival.sim.damage+spec.damage,0,1);
   }
   function* scratchAt(driver,point,tangent,outward,radius){
     if(drivers.includes(driver)) wear.mark(driver.wear,driver.root.localToWorld(point),tangent,outward,radius);
@@ -799,9 +867,7 @@ async function start() {
     const point=driver.root.worldToLocal(hit.point.clone());
     const side=point.z>=0?1:-1;
     const end=point.x>=0?'front':'rear';
-    const nearSide=Math.abs(point.z)>.75*Math.abs(point.x);
-    const zone=contactPart ?? (point.y>1.72?'roof':point.x>.62 && point.y>1.24?'hood':
-      nearSide?(side>0?'left':'right'):end);
+    const zone=contactPart ?? impactZone(point);
     const wearAmount=contactDamage(strength,ground);
     const chassisStrength=zone==='front' && !ground ?
       frontCrashStrength(strength,driver.partHealth.front,wearAmount,driver.index===0?(playerPerformance.front?.protection??0):0) : strength;
@@ -1110,6 +1176,9 @@ async function start() {
       const p=controller.wheelContactPoint(i);
       if(!p) continue;
       const rear=i>=2;
+      if(emit && driver.sim.tires[i].flat && speed>9 && rand()<.16){
+        sparks.burst({point:p,tangent:v,normal:v3(0,1,0)},4,2.3);
+      }
       if(rear){
         const previous=driver.lastTrack[i];
         if(!previous || Math.hypot(p.x-previous.x,p.z-previous.z)>.53){
@@ -1208,11 +1277,12 @@ async function start() {
     const engine=player.partHealth.engine.hp>0?playerPerformance.engine:null;
     const enginePower=player.partHealth.engine.hp>0?(engine?.power??1):.57;
     const speedLimit=player.partHealth.engine.hp>0?factoryCar.top:29;
-    loadout.step(STEP,raceTime,player,drivers,{live,gas:down('gas'),boost:down('boost')},boost);
+    const steer=Number(down('right'))-Number(down('left'));
+    loadout.step(STEP,raceTime,player,drivers,{live,gas:down('gas'),boost:down('boost'),steer},boost);
     for(const driver of drivers){
       driver.input=driver.index===0 ? {
         gas:Number(down('gas')), brake:Number(down('brake')), hand:Number(down('hand')),
-        steer:clamp(Number(down('right'))-Number(down('left'))+driver.yawDamage,-1,1),
+        steer:clamp(steer+driver.yawDamage,-1,1),
         maxSpeed:(loadout.state.boosting?boost.top:speedLimit)+(engine?.top??0),
         power:(loadout.state.boosting?boost.force:1)*enginePower
       } : botInput(driver);
@@ -1384,7 +1454,7 @@ async function start() {
     }
     player.kits?.update(dt,{rpm:player.sim.rpm,throttle:player.input.gas,idle:player.partHealth.engine.hp>0 && !player.exploded,
       boosting:loadout.state.boosting && player.partHealth.boost.hp>0});
-    loadout.draw(effectView);
+    loadout.draw(effectView,dt);
     let visibleDust=false;
     for(const p of dust){
       p.sprite.visible=p.age<p.life && effectView.includesSprite(p.sprite);

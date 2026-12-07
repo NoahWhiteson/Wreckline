@@ -8,7 +8,7 @@ export function createNitrousEffect(canvas){
     return {
       x:Math.cos(angle),y:Math.sin(angle),
       phase:(i*.61803398875)%1,
-      speed:1.9+(i%7)*.20,
+      speed:4.4+(i%7)*.45,
       length:.060+(i%6)*.017,
       width:.55+(i%5)*.28,
       color:colors[i%colors.length]

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {createNitrousEffect} from './nitrous.js';
+import {createNitrousEffect} from './nitrous.js?v=zip-1';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import {createPhysics, STEP, PANELS, RADIUS, vehiclePanel} from './physics.js?v=traits-1';
 import {course, map, endless, setupCourseControls, createSurfaceHeight, TILE_SPAN} from './courses.js?v=ring-hud-1';

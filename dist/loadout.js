@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import {factoryBoost,factoryPulse} from './car-build.js?v=traits-1';
+import {factoryBoost,factoryPulse} from './car-build.js?v=durability-1';
 const weapons={
   pulse:factoryPulse,
   smoke:{charges:2,cooldown:5.5},
@@ -9,9 +9,9 @@ const weapons={
 const {clamp}=THREE.MathUtils;
 
 export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
-  const tool=Object.fromEntries(Object.entries(weapons).map(([name,spec])=>[name,{...spec,left:spec.charges,delay:0}]));
+  const tool=Object.fromEntries(Object.entries(weapons).map(([name,spec])=>[name,{...spec,left:spec.charges,delay:0,failed:false}]));
   if(mounted) Object.assign(tool.pulse,{charges:mounted.charges,left:mounted.charges,cooldown:mounted.cooldown});
-  const state={fuel:1,boosting:false,tool,available:false,selected:'pulse',guard:0};
+  const state={fuel:1,boosting:false,tool,available:false,boostAvailable:false,selected:'pulse',guard:0};
   const requests=new Set();
   const pulse=new THREE.Mesh(
     new THREE.RingGeometry(.84,1,64).rotateX(-Math.PI/2),
@@ -48,6 +48,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     state.fuel=1;
     state.boosting=false;
     state.available=false;
+    state.boostAvailable=false;
     state.selected='pulse';
     state.guard=0;
     empty=false;
@@ -61,6 +62,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     for(const item of Object.values(tool)) {
       item.left=item.charges;
       item.delay=0;
+      item.failed=false;
     }
     announce('');
   }
@@ -160,13 +162,17 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
 
   function step(dt,time,player,rivals,input,boost=factoryBoost) {
     state.available=input.live;
-    state.guard=Math.max(0,state.guard-dt);
-    state.boosting=input.live && input.gas && input.boost && !empty && state.fuel>0;
+    state.boostAvailable=input.live && player.partHealth.boost.hp>0;
+    tool.pulse.failed=player.partHealth.weapon.hp===0;
+    tool.smoke.failed=player.partHealth.smoke.hp===0;
+    tool.guard.failed=player.partHealth.guard.hp===0;
+    state.guard=tool.guard.failed?0:Math.max(0,state.guard-dt);
+    state.boosting=state.boostAvailable && input.gas && input.boost && !empty && state.fuel>0;
     if(state.boosting){
       state.fuel=Math.max(0,state.fuel-dt*boost.drain);
       recharge=.85;
       empty=state.fuel<=0;
-    } else if(input.live) {
+    } else if(state.boostAvailable) {
       recharge=Math.max(0,recharge-dt);
       if(!recharge) state.fuel=Math.min(1,state.fuel+dt*boost.refill);
       if(!input.boost && state.fuel>.12) empty=false;
@@ -174,7 +180,7 @@ export function createLoadout(scene,terrainHeight,maps,announce,mounted,onHit) {
     for(const item of Object.values(tool)) item.delay=Math.max(0,item.delay-dt);
     for(const name of requests){
       const item=tool[name];
-      if(!input.live || !item || !item.left || item.delay>0) continue;
+      if(!input.live || !item || item.failed || !item.left || item.delay>0) continue;
       item.left--;
       item.delay=item.cooldown;
       state.selected=name;

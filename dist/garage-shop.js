@@ -1,6 +1,6 @@
 import {readGameSettings} from './game-settings.js';
 import {sprintCourses} from './sprint-records.js';
-import {carParts,garageTraits,paintColors,readCarBuild,saveCarBuild} from './car-build.js?v=traits-1';
+import {carParts,garageTraits,paintColors,partHealthCapacity,readCarBuild,saveCarBuild} from './car-build.js?v=durability-1';
 
 const traits={
   weight:{label:'Weight',min:1450,max:1700,unit:'kg',help:'Total fitted mass'},
@@ -129,11 +129,10 @@ export function mountShop(garage){
     const entries=[[part.kits?null:false,{label:part.stock}],...upgrades];
     choices=entries.map(([value,item])=>{
       const button=choiceButton(item.label);
-      if(item.detail){
-        const detail=document.createElement('small');
-        detail.textContent=item.detail;
-        button.append(detail);
-      }
+      const detail=document.createElement('small');
+      const selection=part.kits?{id:value}:{upgraded:value};
+      detail.textContent=(item.detail?item.detail+' · ':'')+partHealthCapacity(key,selection)+' HP';
+      button.append(detail);
       button.addEventListener('click',()=>{
         const choice=build[key];
         if(part.kits) choice.id=value;

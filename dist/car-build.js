@@ -1,32 +1,32 @@
 export const carParts=Object.freeze({
-  tires:{label:'Tires',stock:'Rally tires',kits:{
-    dune:{label:'Dune Paddles',detail:'+14% sand grip',sandGrip:1.14,tireGrip:1.03,sandBrake:1.12,brake:.99,wheelMass:2.4},
-    gravel:{label:'Gravel Grip',detail:'+8% grip',tireGrip:1.08,brake:1.09,wheelMass:1},
-    slick:{label:'Salt Slicks',detail:'+15% on salt',saltGrip:1.15,tireGrip:.98,saltBrake:1.16,brake:.96,wheelMass:-1.5}
+  tires:{label:'Tires',stock:'Rally tires',stockHealth:126,kits:{
+    dune:{health:151,label:'Dune Paddles',detail:'+14% sand grip',sandGrip:1.14,tireGrip:1.03,sandBrake:1.12,brake:.99,wheelMass:2.4},
+    gravel:{health:141,label:'Gravel Grip',detail:'+8% grip',tireGrip:1.08,brake:1.09,wheelMass:1},
+    slick:{health:109,label:'Salt Slicks',detail:'+15% on salt',saltGrip:1.15,tireGrip:.98,saltBrake:1.16,brake:.96,wheelMass:-1.5}
   }},
-  engine:{label:'Engine',stock:'Factory intake',view:'front',kits:{
-    blower:{label:'Roots Blower',detail:'+8% pull',power:1.08,top:0,mass:12},
-    twin:{label:'Twin Turbo',detail:'+13% pull',power:1.13,top:1,mass:19},
-    ram:{label:'Ram Intake',detail:'+18% pull',power:1.18,top:2,mass:28}
+  engine:{label:'Engine',stock:'Factory intake',stockHealth:130,view:'front',kits:{
+    blower:{health:112,label:'Roots Blower',detail:'+8% pull',power:1.08,top:0,mass:12},
+    twin:{health:99,label:'Twin Turbo',detail:'+13% pull',power:1.13,top:1,mass:19},
+    ram:{health:136,label:'Ram Intake',detail:'+18% pull',power:1.18,top:2,mass:28}
   }},
-  boost:{label:'Boost',stock:'Factory boost',view:'rear',kits:{
-    overdrive:{label:'Afterburner',detail:'Stronger thrust',force:1.68,drain:.49,refill:.13,top:67,mass:12},
-    reserve:{label:'Longshot',detail:'Longer burn',force:1.41,drain:.25,refill:.11,top:60,mass:17},
-    snap:{label:'Snap Jet',detail:'Quicker recharge',force:1.57,drain:.42,refill:.23,top:64,mass:14}
+  boost:{label:'Boost',stock:'Factory boost',stockHealth:115,view:'rear',kits:{
+    overdrive:{health:104,label:'Afterburner',detail:'Stronger thrust',force:1.68,drain:.49,refill:.13,top:67,mass:12},
+    reserve:{health:138,label:'Longshot',detail:'Longer burn',force:1.41,drain:.25,refill:.11,top:60,mass:17},
+    snap:{health:94,label:'Snap Jet',detail:'Quicker recharge',force:1.57,drain:.42,refill:.23,top:64,mass:14}
   }},
-  front:{label:'Bumper',stock:'Factory bumper',view:'front',kits:{
-    bull:{label:'Bull Bar',detail:'Light ramming guard',impact:1.14,protection:.16,reach:.24,mass:13},
-    spike:{label:'Scrap Teeth',detail:'Hardest head-on hits',impact:1.31,protection:.09,reach:.43,mass:19},
-    wedge:{label:'Plow Wedge',detail:'Wide, heavy ram',impact:1.22,protection:.24,reach:.29,mass:29}
+  front:{label:'Bumper',stock:'Factory bumper',stockHealth:112,view:'front',kits:{
+    bull:{health:176,label:'Bull Bar',detail:'Light ramming guard',impact:1.14,protection:.16,reach:.24,mass:13},
+    spike:{health:154,label:'Scrap Teeth',detail:'Hardest head-on hits',impact:1.31,protection:.09,reach:.43,mass:19},
+    wedge:{health:204,label:'Plow Wedge',detail:'Wide, heavy ram',impact:1.22,protection:.24,reach:.29,mass:29}
   }},
-  weapon:{label:'Weapon',stock:'Pulse field',view:'front',kits:{
-    rivet:{label:'Rivet Cannon',detail:'4 × focused shots',color:0xffb654,range:39,cone:.982,impulse:.23,damage:.15,disable:1.05,charges:4,cooldown:1.15,mass:22},
-    twinshot:{label:'Twin Pulse',detail:'6 × spread shots',color:0x64e9ff,range:30,cone:.947,impulse:.16,damage:.095,disable:.72,charges:6,cooldown:.69,mass:25},
-    arc:{label:'Arc Driver',detail:'3 × long stuns',color:0xd19aff,range:35,cone:.967,impulse:.09,damage:.07,disable:2.25,charges:3,cooldown:1.80,mass:28}
+  weapon:{label:'Weapon',stock:'Pulse field',stockHealth:103,view:'front',kits:{
+    rivet:{health:124,label:'Rivet Cannon',detail:'4 × focused shots',color:0xffb654,range:39,cone:.982,impulse:.23,damage:.15,disable:1.05,charges:4,cooldown:1.15,mass:22},
+    twinshot:{health:106,label:'Twin Pulse',detail:'6 × spread shots',color:0x64e9ff,range:30,cone:.947,impulse:.16,damage:.095,disable:.72,charges:6,cooldown:.69,mass:25},
+    arc:{health:94,label:'Arc Driver',detail:'3 × long stuns',color:0xd19aff,range:35,cone:.967,impulse:.09,damage:.07,disable:2.25,charges:3,cooldown:1.80,mass:28}
   }},
-  hood:{label:'Hood',stock:'Steel hood',view:'front',paint:true,upgrade:'Alloy hood',detail:'−10 kg',saving:10,finish:'#99928a'},
-  roof:{label:'Roof',stock:'Steel roof',paint:true,upgrade:'Alloy roof',detail:'−9 kg',saving:9,finish:'#979fa8'},
-  trunk:{label:'Rear trunk',stock:'Steel trunk',view:'rear',paint:true,upgrade:'Alloy trunk',detail:'−7 kg',saving:7,finish:'#969293'}
+  hood:{label:'Hood',stock:'Steel hood',stockHealth:106,view:'front',paint:true,upgrade:'Alloy hood',health:90,detail:'−10 kg',saving:10,finish:'#99928a'},
+  roof:{label:'Roof',stock:'Steel roof',stockHealth:122,paint:true,upgrade:'Alloy roof',health:105,detail:'−9 kg',saving:9,finish:'#979fa8'},
+  trunk:{label:'Rear trunk',stock:'Steel trunk',stockHealth:102,view:'rear',paint:true,upgrade:'Alloy trunk',health:86,detail:'−7 kg',saving:7,finish:'#969293'}
 });
 
 export const paintColors=Object.freeze({
@@ -59,6 +59,11 @@ export function saveCarBuild(build){
 
 function installedKit(build,slot){
   return carParts[slot].kits[build[slot].id];
+}
+
+export function partHealthCapacity(slot,choice){
+  const spec=carParts[slot];
+  return (spec.kits ? spec.kits[choice?.id]?.health : choice?.upgraded ? spec.health : null)??spec.stockHealth;
 }
 
 export function carPerformance(build,map){

@@ -1,6 +1,6 @@
 import {formatSprintTime,readSprintRecords,sprintCourses} from './sprint-records.js';
 import {readGameSettings,saveGameSettings} from './game-settings.js';
-import {mountShop} from './garage-shop.js?v=traits-1';
+import {mountShop} from './garage-shop.js?v=durability-1';
 
 const raceLink=document.querySelector('.garage-action-race');
 const mapChoice=document.querySelector('#garage-map');

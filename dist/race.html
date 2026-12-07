@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#10171d">
   <meta name="description" content="Race off-road cars across dunes, salt flats, and grasslands.">
   <title>Wreckline | Desert Sprint</title>
-  <link rel="stylesheet" href="./style.css?v=nitrous-1">
+  <link rel="stylesheet" href="./style.css?v=part-health-1">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
-  <script type="module" src="./drive.js?v=nitrous-2"></script>
+  <script type="module" src="./drive.js?v=part-health-1"></script>
 </head>
 <body>
   <main id="sim" aria-label="Wreckline off-road racing game">
@@ -76,6 +76,13 @@
     <div class="loadout-status" id="loadout-status" aria-hidden="true" hidden></div>
     <div id="loadout-status-live" class="sr-only" role="status" aria-atomic="true"></div>
     <footer class="race-console">
+      <div class="part-status">
+        <div id="recent-part" hidden></div>
+        <details id="parts-health">
+          <summary>Part health</summary>
+          <ul id="part-meters" aria-label="Car part health"></ul>
+        </details>
+      </div>
       <section class="status-rings" aria-label="Vehicle status">
         <div class="status-ring health-ring" id="health-meter" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
           <svg class="ring-track" viewBox="0 0 56 56" aria-hidden="true"><circle class="ring-arc" cx="28" cy="28" r="25" pathLength="100"/></svg>

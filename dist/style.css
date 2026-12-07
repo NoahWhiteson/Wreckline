@@ -342,3 +342,68 @@ kbd {
   .boost-ring[data-active="true"] .ring-arc { animation: none; }
   .cascade-glyph { animation: none; }
 }
+
+.part-status {
+  position: absolute;
+  bottom: calc(clamp(40px, 5.1vw, 70px) + 10px);
+  left: 0;
+  width: max-content;
+}
+#parts-health { position: relative; pointer-events: auto; }
+#parts-health summary {
+  width: max-content;
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: #10181dcf;
+  font-size: .72rem;
+  font-weight: 720;
+  cursor: pointer;
+}
+#part-meters {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 5px 9px;
+  width: min(494px, calc(100vw - 2 * var(--edge)));
+  max-height: min(39vh, 335px);
+  overflow: auto;
+  margin: 0 0 4px;
+  padding: 8px;
+  border-radius: 5px;
+  background: #0e171fe8;
+  list-style: none;
+}
+.part-meter {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: baseline;
+  gap: 4px 5px;
+  padding: 4px 5px;
+  border-radius: 3px;
+  background: #18242c9c;
+  font-size: .66rem;
+  font-weight: 690;
+}
+.part-meter-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-meter-hp { color: #d2e4ed; font-size: .60rem; font-variant-numeric: tabular-nums; }
+.part-meter-track { grid-column: 1/-1; height: 3px; border-radius: 4px; background: #65758179; }
+.part-meter-track span {
+  display: block;
+  width: var(--part-health,100%);
+  height: 100%;
+  border-radius: inherit;
+  background: #69df97;
+  transition: width 175ms ease-out, background 175ms ease-out;
+}
+.part-meter[data-condition="worn"] .part-meter-track span { background: #efc15e; }
+.part-meter[data-condition="critical"] .part-meter-track span { background: #ff8668; }
+.part-meter[data-condition="lost"] { color: #ffb4a4; }
+#recent-part { width: clamp(144px, 16vw, 207px); margin-bottom: 4px; background: #10181de6; border-radius: 4px; }
+#recent-part .part-meter { font-size: .72rem; padding: 5px 7px; }
+.part-status:has(#parts-health[open]) #recent-part { display: none; }
+@media (max-width: 530px) {
+  #part-meters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .part-meter-track span { transition: none; } }

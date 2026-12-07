@@ -136,9 +136,74 @@ function ringUpdater(meter,max){
   };
 }
 
+function buildPartMeter(part){
+  const row=document.createElement('div');
+  row.className='part-meter';
+  row.setAttribute('role','meter');
+  row.setAttribute('aria-label',part.label);
+  row.title=part.label;
+  row.setAttribute('aria-valuemin','0');
+  row.setAttribute('aria-valuemax',String(part.max));
+  const name=document.createElement('span');
+  name.className='part-meter-name';
+  name.textContent=part.label;
+  const hp=document.createElement('span');
+  hp.className='part-meter-hp';
+  const track=document.createElement('span');
+  track.className='part-meter-track';
+  track.append(document.createElement('span'));
+  row.append(name,hp,track);
+  return {row,update(){
+    hp.textContent=Math.ceil(part.hp)+' / '+part.max;
+    row.setAttribute('aria-valuenow',String(Math.ceil(part.hp)));
+    row.style.setProperty('--part-health',part.hp/part.max*100+'%');
+    row.dataset.condition=part.hp===0?'lost':part.hp<part.max*.34?'critical':part.hp<part.max*.67?'worn':'good';
+  }};
+}
+
+function mountPartHealth(list,recent,details){
+  const meters=new Map();
+  let current=null,preview=null,expires=0;
+  return {
+    reset(parts){
+      meters.clear();
+      details.open=false;
+      const rows=parts.map(part=>{
+        const meter=buildPartMeter(part);
+        meter.update();
+        const entry=document.createElement('li');
+        entry.append(meter.row);
+        meters.set(part,meter);
+        return entry;
+      });
+      list.replaceChildren(...rows);
+      current=null;
+      recent.hidden=true;
+      recent.replaceChildren();
+    },
+    damage(part,highlight){
+      meters.get(part)?.update();
+      if(highlight){
+        if(current!==part){
+          current=part;
+          preview=buildPartMeter(part);
+          recent.replaceChildren(preview.row);
+        }
+        recent.hidden=false;
+        expires=performance.now()+4400;
+      }
+      if(current===part) preview.update();
+    },
+    refresh(now){
+      if(!recent.hidden && now>=expires) recent.hidden=true;
+    }
+  };
+}
+
 export function createRaceHud(endless) {
   const get=id=>document.getElementById(id);
   const board=get('leaderboard');
+  const parts=mountPartHealth(get('part-meters'),get('recent-part'),get('parts-health'));
   const rows=competitors.map((name,index)=>{
     const row=document.createElement('li');
     row.className='leader';
@@ -244,7 +309,7 @@ export function createRaceHud(endless) {
     const fuel=Math.round(state.fuel*100);
     setBoost(state.fuel*100,dt);
     text(boostValue,`${fuel}% boost`);
-    if(boost.disabled===state.available) boost.disabled=!state.available;
+    if(boost.disabled===state.boostAvailable) boost.disabled=!state.boostAvailable;
     const active=String(state.boosting);
     if(boost.dataset.active!==active){
       const wasActive=boost.dataset.active==='true';
@@ -259,15 +324,15 @@ export function createRaceHud(endless) {
       const item=state.tool[key];
       const cooling=item.delay>0 && item.left>0;
       const protectedNow=key==='guard' && state.guard>0;
-      const disabled=!state.available || !item.left || cooling;
+      const disabled=!state.available || item.failed || !item.left || cooling;
       if(button.disabled!==disabled) button.disabled=disabled;
       text(value,item.left);
-      text(status,protectedNow?Math.ceil(state.guard)+'s active':!item.left?'Empty':cooling?Math.ceil(item.delay)+'s cooldown':'Ready');
+      text(status,item.failed?'Disabled':protectedNow?Math.ceil(state.guard)+'s active':!item.left?'Empty':cooling?Math.ceil(item.delay)+'s cooldown':'Ready');
     }
   }
 
   return {
-    toolButtons,
+    toolButtons,parts,
     announce,
     showMessage,
     update(data){
@@ -283,6 +348,7 @@ export function createRaceHud(endless) {
       else setLap(data.lap);
       standings(data.order,data.rank,data.now);
       updateEquipment(data.loadout,data.dt);
+      parts.refresh(data.now);
       if(noticeTime && data.now>=noticeTime) announce('');
     }
   };

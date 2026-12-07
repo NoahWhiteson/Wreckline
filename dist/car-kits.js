@@ -200,6 +200,7 @@ export function mountCarKits(root,asset){
     setBuild, update, preview, trigger,
     get previewing(){return previewLeft>0;},
     get hasEngine(){return equipped.has('engine');},
+    fittedNode(slot){return equipped.get(slot)?.models[0];},
     muzzle(target){return equipped.get('weapon')?.muzzle?.getWorldPosition(target);},
     dispose(){for(const [slot,entry] of equipped) remove(slot,entry);}
   };

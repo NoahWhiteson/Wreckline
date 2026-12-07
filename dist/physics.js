@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from './vendor/rapier.mjs';
-import {factoryCar} from './car-build.js?v=traits-1';
+import {factoryCar} from './car-build.js?v=durability-1';
 
 export const STEP = 1 / 120;
 export const RADIUS = .424;
@@ -21,17 +21,30 @@ const TERRAIN = 1, TRUCK = 2, DEBRIS = 4, TIRE = 8;
 export const PANELS={
   front:{name:'Front bumper assembly',at:[2.16,.97,0],size:[.13,.18,.94],mass:36},
   hood:{name:'Hood assembly',at:[1.53,1.37,0],size:[.62,.047,.75],mass:28},
+  roof:{name:'Crowned pressed roof',at:[-.47,1.88,0],size:[.53,.035,.68],mass:22},
   rear:{name:'Rear fascia assembly',at:[-2.20,1.00,0],size:[.095,.21,.95],mass:31},
   left:{name:'Left door assembly',at:[.02,.88,.91],size:[.65,.30,.06],mass:22},
   right:{name:'Right door assembly',at:[.02,.88,-.91],size:[.65,.30,.06],mass:22}
 };
 
+const kitPanels={
+  engine:{at:[1.48,1.53,0],size:[.33,.13,.34]},
+  boost:{at:[-2.36,.84,0],size:[.245,.14,.52]},
+  weapon:{at:[-.38,2.14,0],size:[.39,.16,.34]}
+};
+
 export function vehiclePanel(key,profile){
   const panel=PANELS[key];
   const extension=key==='front'?(profile?.front?.reach??0)/2:0;
+  const mountedMass=key==='hood'?profile?.engine?.mass:key==='rear'?profile?.boost?.mass:0;
   return {...panel,at:[panel.at[0]+extension,panel.at[1],panel.at[2]],
     size:[panel.size[0]+extension,panel.size[1],panel.size[2]],
-    mass:panel.mass-(profile?.panelSavings[key]??0)};
+    mass:panel.mass-(profile?.panelSavings[key]??0)-(mountedMass??0)-(key==='roof'?(profile?.roofSaving??0):0)};
+}
+
+export function equippedPanels(profile){
+  return Object.entries(kitPanels).filter(([key])=>profile?.[key])
+    .map(([key,part])=>[key,{...part,mass:profile[key].mass}]);
 }
 
 export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
@@ -84,25 +97,23 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
   }
   function makeVehicle(x,y,z,profile=null) {
     const fixedMass=factoryCar.mass-4*WHEEL_MASS-Object.values(PANELS).reduce((sum,panel)=>sum+panel.mass,0);
-    const roofSaving=profile?.roofSaving??0;
-    const roofMass=profile?.roofMass??0;
-    const chassisMass=fixedMass-roofSaving+roofMass;
-    const centerY=(.62*fixedMass-1.75*roofSaving+2.1*roofMass)/chassisMass;
+    const centerY=.62-(PANELS.roof.at[1]-.62)*PANELS.roof.mass/fixedMass;
     const rigid=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x,y,z).setCanSleep(false).setCcdEnabled(true)
       .setLinearDamping(.010).setAngularDamping(.21)
-      .setAdditionalMassProperties(chassisMass,{x:-.10,y:centerY,z:0},{x:465,y:1730,z:1610},{x:0,y:0,z:0,w:1}));
+      .setAdditionalMassProperties(fixedMass,{x:-.10,y:centerY,z:0},{x:465,y:1730,z:1610},{x:0,y:0,z:0,w:1}));
     const colliders=[
       shape(RAPIER.ColliderDesc.roundCuboid(1.92,.12,.68,.065),rigid,0,.55,0),
-      shape(RAPIER.ColliderDesc.roundCuboid(.66,.32,.67,.07),rigid,-.40,1.55,0),
+      shape(RAPIER.ColliderDesc.roundCuboid(.66,.285,.67,.07),rigid,-.40,1.55,0),
       shape(RAPIER.ColliderDesc.roundCuboid(.46,.14,.64,.07),rigid,-1.57,1.08,0)
     ];
-    const panels=new Map();
-    for(const key of Object.keys(PANELS)){
-      const panel=vehiclePanel(key,profile);
+    const panels=new Map(),partHandles=new Map();
+    const bodyPanels=Object.keys(PANELS).map(key=>[key,vehiclePanel(key,profile)]);
+    for(const [key,panel] of [...bodyPanels,...equippedPanels(profile)]){
       const collider=shape(RAPIER.ColliderDesc.roundCuboid(...panel.size,.031),rigid,...panel.at,panel.mass);
       colliders.push(collider);
       panels.set(key,collider);
+      partHandles.set(collider.handle,key);
     }
     const controller=world.createVehicleController(rigid);
     const tires=[];
@@ -119,6 +130,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
         .setTranslation(x,HARDPOINT-REST,z).setMass(wheelMass).setFriction(.78)
         .setRestitution(.22).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         .setContactForceEventThreshold(1800).setCollisionGroups(pack(TIRE,TRUCK|TIRE|DEBRIS)),rigid);
+      partHandles.set(tire.handle,'wheel'+i);
       tires.push({collider:tire,x,z,y:HARDPOINT-REST,omega:0,angle:0});
       controller.setWheelMaxSuspensionTravel(i,TRAVEL);
       controller.setWheelMaxSuspensionForce(i,12500);
@@ -130,7 +142,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
     }
     const hitColliders=[...colliders,...tires.map(t=>t.collider)];
     const handles=new Set(hitColliders.map(c=>c.handle));
-    return {rigid,colliders,panels,controller,tires,hitColliders,handles,wheelMass,wheelInertia,brakeBite:profile?.brakeBite??1,tireGrip:profile?.tireGrip??1,loss:[false,false,false,false],
+    return {rigid,colliders,panels,controller,tires,hitColliders,handles,partHandles,wheelMass,wheelInertia,brakeBite:profile?.brakeBite??1,tireGrip:profile?.tireGrip??1,loss:[false,false,false,false],
       damage:0,steer:0,speed:0,throttle:0,gear:1,reverse:false,rpm:IDLE,shift:0,
       heading:new THREE.Vector3(),up:new THREE.Vector3(),wheelSpin:[0,0,0,0],
       preVelocity:new THREE.Vector3(),preAngular:new THREE.Vector3(),straightHeading:null,wheelSlip:[0,0,0,0],contacts:0,airTime:0,landingTime:0};
@@ -339,6 +351,9 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
     v.loss[i]=true;
     v.controller.setWheelMaxSuspensionForce(i,0);
     const collider=v.tires[i].collider;
+    v.handles.delete(collider.handle);
+    v.partHandles.delete(collider.handle);
+    v.hitColliders.splice(v.hitColliders.indexOf(collider),1);
     collider.setMass(0);
     collider.setEnabled(false);
     v.rigid.recomputeMassPropertiesFromColliders();
@@ -352,6 +367,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
     if(!collider) return;
     v.panels.delete(key);
     v.handles.delete(collider.handle);
+    v.partHandles.delete(collider.handle);
     v.colliders.splice(v.colliders.indexOf(collider),1);
     v.hitColliders.splice(v.hitColliders.indexOf(collider),1);
     world.removeCollider(collider,true);
@@ -382,7 +398,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
   }
   function impact(v,other=null) {
     let impulse=0,peak=0,frictionImpulse=0;
-    let point=null,normal=null;
+    let point=null,normal=null,part=null,otherPart=null;
     const collect=(a,b)=>{
       world.contactPair(a,b,(manifold,flipped)=>{
         let sum=0;
@@ -393,6 +409,8 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
         impulse+=sum;
         if(sum<=peak || !manifold.numSolverContacts()) return;
         peak=sum;
+        part=v.partHandles.get(a.handle);
+        otherPart=other?.partHandles.get(b.handle);
         point=new THREE.Vector3().copy(manifold.solverContactPoint(0));
         normal=new THREE.Vector3().copy(manifold.normal()).multiplyScalar(flipped?-1:1);
       });
@@ -418,6 +436,8 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
       eventImpulse+=event.impulse;
       if(event.impulse<=strongest || event.impulse<=peak) continue;
       strongest=event.impulse;
+      part=v.partHandles.get(a.handle);
+      otherPart=other?.partHandles.get(b.handle);
       const surface=b.projectPoint(a.translation(),false)?.point ?? b.translation();
       const contact=a.projectPoint(surface,false)?.point ?? a.translation();
       point=new THREE.Vector3().copy(contact).lerp(surface,.5);
@@ -435,7 +455,7 @@ export async function createPhysics(duneGeometry,{grip=1,weight=1}={}) {
     const mass=v.rigid.mass();
     const reducedMass=other ? mass*other.rigid.mass()/(mass+other.rigid.mass()) : mass;
     const tangent=atPoint.clone().addScaledVector(normal,-atPoint.dot(normal));
-    return {impulse,point,normal,tangent,frictionImpulse,normalSpeed,energy:.5*reducedMass*normalSpeed**2};
+    return {impulse,point,normal,tangent,part,otherPart,frictionImpulse,normalSpeed,energy:.5*reducedMass*normalSpeed**2};
   }
   function removeFragment(rigid) {
     if (fragments.delete(rigid)) world.removeRigidBody(rigid);

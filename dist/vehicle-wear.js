@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import {condition,reduceCondition} from './part-health.js?v=1';
+
+const windows={
+  Windshield:['Windshield',72],Hatch:['Rear window',54],
+  DoorL:['Left door glass',48],DoorR:['Right door glass',48],
+  QuarterL:['Left quarter glass',38],QuarterR:['Right quarter glass',38]
+};
 
 export function createVehicleWear(scene, terrainHeight) {
   const paintMaterials = /enamel|steel|repair plates|charcoal/i;
@@ -44,7 +51,8 @@ export function createVehicleWear(scene, terrainHeight) {
     root.traverse(mesh => {
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
       if (mesh.name.startsWith('GlassPane_')) {
-        panes.push({mesh, material:null, cracks:null, stress:0, broken:false});
+        const [label,max]=windows[mesh.name.slice('GlassPane_'.length)]??['Window',49];
+        panes.push({mesh, material:null, cracks:null, health:condition(label,max), broken:false});
       } else if (paintMaterials.test(mesh.material.name)) surfaces.push(mesh);
     });
     return {panes, surfaces, markings:new Map()};
@@ -119,6 +127,7 @@ export function createVehicleWear(scene, terrainHeight) {
   function shatter(pane,outward,velocity){
     if(pane.broken) return;
     pane.broken=true;
+    pane.health.hp=0;
     pane.mesh.visible=false;
     const {mesh} = pane;
     const {position} = mesh.geometry.attributes;
@@ -232,17 +241,17 @@ export function createVehicleWear(scene, terrainHeight) {
       }
     }
     if (!hitPane || distance>1.58 || strength<.06) return;
-    hitPane.stress += strength * (1-distance*.26);
-    if (hitPane.stress<.075) return true;
-    if (hitPane.stress>=.49) {
+    const health=hitPane.health;
+    if(reduceCondition(health,strength*100*(1-distance*.26))){
       shatter(hitPane,outward,velocity);
-      return true;
+      return health;
     }
+    if(health.max-health.hp<7.5) return health;
     if (!hitPane.cracks) prepareGlass(hitPane);
     hitPane.mesh.material=hitPane.material;
     const cracks=hitPane.cracks;
     const origin=new THREE.Vector2(THREE.MathUtils.clamp(u,.018,.982),THREE.MathUtils.clamp(v,.018,.982));
-    if(cracks.origins.some(existing=>existing.distanceToSquared(origin)<.0012)) return true;
+    if(cracks.origins.some(existing=>existing.distanceToSquared(origin)<.0012)) return health;
     cracks.origins.push(origin);
     const add=(a,b)=>{
       cracks.segments[cracks.next].set(a.x,a.y,b.x,b.y);
@@ -268,7 +277,7 @@ export function createVehicleWear(scene, terrainHeight) {
     for(let i=0;i<rays.length;i++){
       if(rand()>.23) add(rays[i],rays[(i+1)%rays.length]);
     }
-    return true;
+    return health;
   }
 
   function update(dt) {

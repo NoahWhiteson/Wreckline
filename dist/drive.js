@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import {createNitrousEffect} from './nitrous.js?v=zip-1';
+import {vehicleConditions,reduceCondition,contactDamage,frontCrashStrength} from './part-health.js?v=1';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import {createPhysics, STEP, PANELS, RADIUS, vehiclePanel} from './physics.js?v=traits-1';
+import {createPhysics, STEP, PANELS, RADIUS, vehiclePanel, equippedPanels} from './physics.js?v=durability-1';
 import {course, map, endless, setupCourseControls, createSurfaceHeight, TILE_SPAN} from './courses.js?v=ring-hud-1';
 import {dentBody, crashSeverity} from './crash.js?v=critical-blast-1';
 import {createGrasslandDressing} from './grasslands.js';
-import {createRaceHud} from './race-hud.js?v=standings-1';
+import {createRaceHud} from './race-hud.js?v=durability-1';
 import {createRaceCamera} from './race-camera.js?v=boost-view-1';
-import {createLoadout} from './loadout.js?v=traits-1';
+import {createLoadout} from './loadout.js?v=durability-1';
 import {saveSprintTime} from './sprint-records.js';
 import {readGameSettings,saveGameSettings} from './game-settings.js';
-import {readCarBuild,carPerformance,factoryBoost,factoryCar} from './car-build.js?v=traits-1';
+import {readCarBuild,carPerformance,factoryBoost,factoryCar} from './car-build.js?v=durability-1';
 import {bindCarParts} from './car-parts.js?v=workshop-1';
-import {loadCarKits,mountCarKits} from './car-kits.js?v=traits-1';
-import {createVehicleWear} from './vehicle-wear.js?v=impact-warmup-1';
+import {loadCarKits,mountCarKits} from './car-kits.js?v=durability-1';
+import {createVehicleWear} from './vehicle-wear.js?v=durability-1';
 import {cameraEffectCulling,createTerrainLod,distanceToTile} from './scenery-lod.js?v=camera-culling-1';
 import {createDustDepth,dustTerrainProxy} from './dust-depth.js?v=critical-blast-1';
 import {makeWreckFire} from './wreck-fire.js?v=blast-beats-1';
@@ -356,8 +357,9 @@ async function start() {
     loadAtmosphere(),
     wantsKits?loadCarKits(loader).catch(error=>{console.warn('Wreckline bolt-on parts:',error);return null;}):null
   ]);
-  const playerPerformance=carPerformance(kitAsset?playerBuild:
-    Object.fromEntries(Object.entries(playerBuild).map(([part,choice])=>[part,{...choice,id:null}])),map);
+  const raceBuild=kitAsset?playerBuild:
+    Object.fromEntries(Object.entries(playerBuild).map(([part,choice])=>[part,{...choice,id:null}]));
+  const playerPerformance=carPerformance(raceBuild,map);
   const updateClouds=cloudBank(scene,atmosphere.clouds,map);
   let dune;
   dunes.scene.traverse(o=>{if(o.isMesh) dune=o;});
@@ -476,6 +478,12 @@ async function start() {
   const deformationQueue=[];
   const locator=(object,name)=>object.getObjectByName(name.replaceAll(' ','_')) || object.getObjectByName(name);
   const impactLocal=v3();
+  const mountedOnPanel={hood:'engine',rear:'boost'};
+  const impactTransfers={
+    front:[['hood',.26],['engine',.28],['guard',.42]],
+    hood:[['engine',.68]],roof:[['weapon',.62]],rear:[['boost',.62],['smoke',.60]],
+    engine:[['hood',.29]],boost:[['rear',.30],['smoke',.26]],weapon:[['roof',.30]]
+  };
   const fireSample=v3();
   let phase='ready', clock=0, accumulator=0, frameIndex=0, impactFlash=0;
   let raceTime=0, distanceDriven=0;
@@ -543,7 +551,7 @@ async function start() {
     const panels=Object.fromEntries(Object.keys(PANELS).map(key=>{
       const part=vehiclePanel(key,profile);
       return [key,{...part,center:v3(...part.at),shape:v3(...part.size),
-        node:locator(root,part.name),stress:0,detached:false}];
+        node:locator(root,part.name),detached:false}];
     }));
     const paintCache=new Map();
     root.traverse(o=>{
@@ -574,7 +582,10 @@ async function start() {
     const customParts=index===0 && playerCustomized?bindCarParts(root):null;
     customParts?.update(playerBuild);
     const kits=index===0 && kitAsset?mountCarKits(root,kitAsset):null;
-    kits?.setBuild(playerBuild);
+    kits?.setBuild(raceBuild);
+    for(const [key,part] of equippedPanels(profile)){
+      panels[key]={...part,center:v3(...part.at),shape:v3(...part.size),node:kits.fittedNode(key),detached:false};
+    }
     if(kits) root.traverse(o=>{
       if(o.isMesh && o.userData.carSlot && o.castShadow) dustDepth?.addCarMesh(o);
     });
@@ -609,7 +620,7 @@ async function start() {
     const direction=spec.direction??1;
     if(direction<0) sim.rigid.setRotation({x:0,y:1,z:0,w:0},true);
     scene.add(root);
-    const driver={...spec,direction,index,root,joints,panels,paintCache,customParts,kits,headlights,rallyFlag,sim,wear:wear.attach(root),position:v3(),rotation:new THREE.Quaternion(),
+    const driver={...spec,direction,index,root,joints,panels,partHealth:vehicleConditions(index===0?raceBuild:null),paintCache,customParts,kits,headlights,rallyFlag,sim,wear:wear.attach(root),position:v3(),rotation:new THREE.Quaternion(),
       lastTrack:[null,null,null,null],groundedTime:0,impactTime:-10,finishTime:null,input:{},uniqueMeshes:new Set(),yawDamage:0,disruptedUntil:0,sparkTime:-10,glassTime:-10};
     sync(driver);
     return driver;
@@ -658,10 +669,15 @@ async function start() {
     if(rallyFlag) driver.rallyFlag=null;
     fragments.push({pivot,rigid,owned,rallyFlag,age:0});
   }
+  function reportCondition(driver,key,highlight=false){
+    if(driver.index===0) raceHud.parts.damage(driver.partHealth[key],highlight);
+  }
   function breakPanel(driver,key,ejection,strength,blastSpeed=0) {
     const part=driver.panels[key];
     if(!part || part.detached) return;
     part.detached=true;
+    driver.partHealth[key].hp=0;
+    reportCondition(driver,key);
     if(key==='front'){
       for(const light of driver.headlights){
         // Keep the light count stable so Three does not rebuild scene shaders
@@ -671,8 +687,40 @@ async function start() {
         driver.root.attach(light.target);
       }
     }
+    let mass=part.mass;
+    const attached=mountedOnPanel[key];
+    if(attached){
+      const kit=driver.panels[attached];
+      if(kit && !kit.detached){
+        kit.detached=true;
+        driver.partHealth[attached].hp=0;
+        reportCondition(driver,attached);
+        physics.losePanel(driver.sim,attached);
+        mass+=kit.mass;
+      }
+    }
     physics.losePanel(driver.sim,key);
-    sever(driver,part.node,part.center,part.shape,part.mass,ejection,strength,-1,blastSpeed);
+    sever(driver,part.node,part.center,part.shape,mass,ejection,strength,-1,blastSpeed);
+  }
+  function breakWheel(driver,index,ejection,strength,blastSpeed=0){
+    if(driver.sim.loss[index]) return;
+    const key='wheel'+index;
+    const mount=driver.joints[index].mount;
+    driver.partHealth[key].hp=0;
+    reportCondition(driver,key);
+    physics.loseWheel(driver.sim,index);
+    sever(driver,mount,mount.position.clone(),v3(RADIUS,RADIUS,.145),driver.sim.wheelMass,
+      ejection,strength,index,blastSpeed);
+    driver.yawDamage=clamp(driver.yawDamage+(index%2===0?.12:-.12),-.24,.24);
+  }
+  function damageComponent(driver,key,damage,ejection,strength,highlight=false){
+    const part=driver.partHealth[key];
+    if(part.hp<=0 || damage<=0) return;
+    if(reduceCondition(part,damage)){
+      if(driver.panels[key]) breakPanel(driver,key,ejection,strength);
+      else if(key.startsWith('wheel')) breakWheel(driver,Number(key.at(-1)),ejection,strength);
+    }
+    reportCondition(driver,key,highlight);
   }
   function* scratchAt(driver,point,tangent,outward,radius){
     if(drivers.includes(driver)) wear.mark(driver.wear,driver.root.localToWorld(point),tangent,outward,radius);
@@ -685,8 +733,10 @@ async function start() {
   function damageGlass(driver,hit,strength) {
     if(raceTime-driver.glassTime<.38 || strength<.06) return;
     const outward=hit.point.clone().sub(driver.sim.rigid.worldCom()).normalize();
-    if(wear.glassImpact(driver.wear,hit.point,outward,strength,v3().copy(driver.sim.rigid.linvel()))){
+    const part=wear.glassImpact(driver.wear,hit.point,outward,strength,v3().copy(driver.sim.rigid.linvel()));
+    if(part){
       driver.glassTime=raceTime;
+      if(driver.index===0) raceHud.parts.damage(part,true);
     }
   }
   function explode(driver){
@@ -706,6 +756,9 @@ async function start() {
     blast.ignite(center);
     hotDebris.burst(center,velocity);
     wear.shatterAll(driver.wear,center,velocity);
+    if(driver.index===0){
+      for(const pane of driver.wear.panes) raceHud.parts.damage(pane.health,false);
+    }
     sparks.burst({point:center,tangent:velocity.clone().multiplyScalar(.28),normal:v3(0,1,0)},52,12);
     for(const [key,part] of Object.entries(driver.panels)){
       const outward=driver.root.localToWorld(part.center.clone()).sub(center);
@@ -719,9 +772,11 @@ async function start() {
       const mount=driver.joints[wheelIndex].mount;
       const away=driver.root.localToWorld(mount.position.clone()).sub(center);
       away.y+=.75;
-      physics.loseWheel(driver.sim,wheelIndex);
-      sever(driver,mount,mount.position.clone(),v3(RADIUS,RADIUS,.145),driver.sim.wheelMass,
-        away.normalize(),.72,wheelIndex,2.1);
+      breakWheel(driver,wheelIndex,away.normalize(),.72,2.1);
+    }
+    for(const key of ['engine','boost','weapon','smoke','guard']) {
+      driver.partHealth[key].hp=0;
+      reportCondition(driver,key);
     }
     for(const surface of driver.wear.surfaces)
       if(driver.root.getObjectById(surface.id)) surface.material=cinder;
@@ -735,21 +790,24 @@ async function start() {
     playBlastSound();
   }
 
-  function damageTruck(driver,hit,strength,ground) {
-    if(driver.exploded) return;
-    if(raceTime-driver.impactTime<.16 || strength<.025) return;
-    const point=driver.root.worldToLocal(hit.point.clone());
-    if(driver.index===0){
-      if(loadout.state.guard>0) strength*=.47;
-      if(!ground && !driver.panels.front.detached && point.x>1.65){
-        strength*=1-(playerPerformance.front?.protection??0);
-      }
-    }
+  function damageTruck(driver,hit,strength,ground,contactPart=hit.part) {
+    if(driver.exploded || raceTime-driver.impactTime<.16) return;
+    if(driver.index===0 && loadout.state.guard>0) strength*=.47;
     if(strength<.025) return;
     driver.impactTime=raceTime;
     const sim=driver.sim;
-    sim.damage=clamp(sim.damage+strength*(ground?.43:.72),0,1);
-    if(isFatalHit(sim.damage,hit,strength,ground)){explode(driver);return;}
+    const point=driver.root.worldToLocal(hit.point.clone());
+    const side=point.z>=0?1:-1;
+    const end=point.x>=0?'front':'rear';
+    const nearSide=Math.abs(point.z)>.75*Math.abs(point.x);
+    const zone=contactPart ?? (point.y>1.72?'roof':point.x>.62 && point.y>1.24?'hood':
+      nearSide?(side>0?'left':'right'):end);
+    const wearAmount=contactDamage(strength,ground);
+    const chassisStrength=zone==='front' && !ground ?
+      frontCrashStrength(strength,driver.partHealth.front,wearAmount,driver.index===0?(playerPerformance.front?.protection??0):0) : strength;
+    sim.damage=clamp(sim.damage+chassisStrength*(ground?.43:.72),0,1);
+    if(isFatalHit(sim.damage,hit,chassisStrength,ground)){explode(driver);return;}
+
     const ejection=hit.normal.clone().normalize();
     const radial=hit.point.clone().sub(sim.rigid.worldCom());
     if(ejection.dot(radial)<0) ejection.negate();
@@ -757,29 +815,25 @@ async function start() {
     if(hit.tangent.lengthSq()>2) queueScratch(driver,hit,ejection,.26+strength*.48);
     if(strength>=.085 && deformationQueue.length<12)
       deformationQueue.push(dentBody(driver,point,inward,strength));
-    const side=point.z>=0?1:-1;
-    const end=point.x>=0?'front':'rear';
-    const zone=Math.abs(point.z)>.75*Math.abs(point.x)?(side>0?'left':'right'):end;
-    const part=driver.panels[zone];
-    part.stress+=strength;
-    if(part.stress>(ground?.59:.44)) breakPanel(driver,zone,ejection,strength);
-    else if(!part.detached) {
-      part.node.rotation.z+=strength*(point.x>=0?-.23:.21);
-      part.node.position.addScaledVector(inward,strength*.16);
-      if(part.node.position.length()>.31) part.node.position.setLength(.31);
-      physics.deformPanel(sim,zone,part.center.clone().add(part.node.position));
+
+    for(const [part,fraction] of impactTransfers[zone]??[]){
+      damageComponent(driver,part,wearAmount*fraction,ejection,strength);
     }
-    if(end==='front' && (strength>.65 || (sim.damage>.60 && !ground))) {
-      breakPanel(driver,'hood',ejection.clone().add(v3(0,.65,0)).normalize(),strength);
-    }
-    if(strength>.81 || (sim.damage>.66 && Math.abs(point.z)>.63)){
+    if((zone==='left' || zone==='right') && point.y<.90 && Math.abs(point.x)>.75){
       const index=(end==='front'?0:2)+(side<0?1:0);
-      if(!sim.loss[index]){
-        const mount=driver.joints[index].mount;
-        physics.loseWheel(sim,index);
-        sever(driver,mount,mount.position.clone(),v3(RADIUS,RADIUS,.145),driver.sim.wheelMass,ejection,strength,index);
-        driver.yawDamage=clamp(driver.yawDamage+side*.12,-.24,.24);
-      }
+      damageComponent(driver,'wheel'+index,wearAmount*.52,ejection,strength);
+    }
+    damageComponent(driver,zone,wearAmount,ejection,strength,true);
+    const part=driver.panels[zone];
+    if(Object.hasOwn(PANELS,zone) && !part.detached){
+      const fatigue=1-driver.partHealth[zone].hp/driver.partHealth[zone].max;
+      part.node.rotation.z+=strength*(point.x>=0?-.18:.16)*(.42+fatigue*.58);
+      part.node.position.addScaledVector(inward,strength*.13);
+      if(part.node.position.length()>.26) part.node.position.setLength(.26);
+      physics.deformPanel(sim,zone,part.center.clone().add(part.node.position));
+      const attached=mountedOnPanel[zone];
+      const kit=driver.panels[attached];
+      if(kit && !kit.detached) physics.deformPanel(sim,attached,kit.center.clone().add(part.node.position));
     }
     if(driver.index===0) impactFlash=Math.min(1,strength*1.75);
     const velocity=sim.rigid.linvel();
@@ -977,6 +1031,8 @@ async function start() {
     }
     physics.stream(raceGrid);
     for(let i=0;i<raceGrid.length;i++) drivers.push(spawn(raceGrid[i],i));
+    const player=drivers[0];
+    raceHud.parts.reset([...Object.values(player.partHealth),...player.wear.panes.map(pane=>pane.health)]);
     for(let i=0;i<72;i++){
       for(const driver of drivers) physics.updateVehicle(driver.sim,{park:true});
       physics.step();
@@ -1148,15 +1204,17 @@ async function start() {
     const player=drivers[0];
     const lastPos=player.sim.rigid.translation();
     const live=active && player.finishTime===null && player.sim.damage<wreckThreshold && lastPos.y> -25 && player.sim.up.y>-.15;
-    const boost=player.panels.rear.detached?factoryBoost:playerPerformance.boost??factoryBoost;
-    const engine=player.panels.hood.detached?null:playerPerformance.engine;
+    const boost=playerPerformance.boost??factoryBoost;
+    const engine=player.partHealth.engine.hp>0?playerPerformance.engine:null;
+    const enginePower=player.partHealth.engine.hp>0?(engine?.power??1):.57;
+    const speedLimit=player.partHealth.engine.hp>0?factoryCar.top:29;
     loadout.step(STEP,raceTime,player,drivers,{live,gas:down('gas'),boost:down('boost')},boost);
     for(const driver of drivers){
       driver.input=driver.index===0 ? {
         gas:Number(down('gas')), brake:Number(down('brake')), hand:Number(down('hand')),
         steer:clamp(Number(down('right'))-Number(down('left'))+driver.yawDamage,-1,1),
-        maxSpeed:(loadout.state.boosting?boost.top:factoryCar.top)+(engine?.top??0),
-        power:(loadout.state.boosting?boost.force:1)*(engine?.power??1)
+        maxSpeed:(loadout.state.boosting?boost.top:speedLimit)+(engine?.top??0),
+        power:(loadout.state.boosting?boost.force:1)*enginePower
       } : botInput(driver);
       if(!active || driver.sim.damage>=wreckThreshold || driver.finishTime!==null) {
         driver.input.gas=0;
@@ -1208,7 +1266,7 @@ async function start() {
           a.kits?.trigger('front');
         }
         damageTruck(a,hit,strength,false);
-        damageTruck(b,hit,rivalStrength,false);
+        damageTruck(b,hit,rivalStrength,false,hit.otherPart??null);
       }
       for(const driver of drivers){
         if(driver.sim.preVelocity.lengthSq()<22) continue;
@@ -1324,8 +1382,8 @@ async function start() {
     for(const driver of drivers){
       if(driver.root.parent) driver.rallyFlag?.update(now/1000,driver.sim.speed,driver.index);
     }
-    player.kits?.update(dt,{rpm:player.sim.rpm,throttle:player.input.gas,idle:!player.panels.hood.detached && !player.exploded,
-      boosting:loadout.state.boosting && !player.panels.rear.detached});
+    player.kits?.update(dt,{rpm:player.sim.rpm,throttle:player.input.gas,idle:player.partHealth.engine.hp>0 && !player.exploded,
+      boosting:loadout.state.boosting && player.partHealth.boost.hp>0});
     loadout.draw(effectView);
     let visibleDust=false;
     for(const p of dust){

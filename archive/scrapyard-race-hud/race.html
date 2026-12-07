@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#241812">
+  <meta name="description" content="Race trophy trucks across open dunes in a cinematic side view.">
+  <title>Wreckline | Desert Sprint</title>
+  <link rel="stylesheet" href="./style.css?v=garage-1">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+  <script type="module" src="./drive.js?v=car-shop-1"></script>
+</head>
+<body>
+  <main id="sim" aria-label="Wreckline off-road racing game">
+    <div id="viewport"></div>
+    <div class="shade" aria-hidden="true"></div>
+    <header class="race-header">
+      <h1 class="sr-only">Wreckline</h1>
+      <details class="race-settings">
+        <summary aria-label="Race settings" title="Race settings"><i aria-hidden="true"></i></summary>
+        <div class="settings-menu">
+        <strong id="course-name">Red Basin · Sprint</strong>
+        <div class="actions">
+        <div class="course-options">
+          <label class="course-choice"><select id="map" aria-label="Map" title="Choose a map">
+            <option value="basin">Red Basin</option>
+            <option value="salt">Silver Salt Flats</option>
+            <option value="mesa">Black Mesa</option>
+            <option value="grass">Highfield Grasslands</option>
+          </select></label>
+          <label class="course-choice"><select id="mode" aria-label="Play mode" title="Choose a play mode">
+            <option value="sprint">Sprint</option>
+            <option value="endless">Endless</option>
+          </select></label>
+        </div>
+        <a class="garage-return" href="./">Garage</a>
+        <button id="sound" aria-pressed="false" aria-label="Toggle engine sound" title="Toggle engine sound">Sound off</button>
+        <button id="reset" aria-label="Reset truck" title="Reset truck (R)">Reset</button>
+        </div>
+        <div class="guide" aria-label="Keyboard controls">
+          <span><kbd>W</kbd><kbd>S</kbd> Throttle / brake</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+          <span><kbd>Space</kbd> Handbrake</span><span><kbd>Shift</kbd> Boost</span>
+          <span><kbd>Q</kbd> Pulse</span><span><kbd>E</kbd> Smoke</span><span><kbd>F</kbd> Guard</span>
+        </div>
+        </div>
+      </details>
+    </header>
+    <aside class="race-hud" aria-label="Race standings">
+      <strong id="position" class="sr-only">– / 4</strong>
+      <ol id="leaderboard" aria-label="Driver order and last shared split"></ol>
+    </aside>
+    <section class="race-sector" aria-label="Course progress">
+      <div class="sector-readout"><span id="sector-label">Sector</span><strong id="sector">1</strong><b id="sector-total">/3</b></div>
+      <div class="race-distance"><span id="distance-caption">To finish</span><strong id="distance">600 m</strong></div>
+      <div class="race-progress" aria-hidden="true"><i id="race-bar"></i></div>
+    </section>
+    <div id="status" class="status" role="status">Loading Wreckline…</div>
+    <div id="race-message" class="race-message" aria-live="polite" hidden></div>
+    <footer class="race-console">
+      <section class="damage" aria-label="Vehicle condition">
+        <span class="health-icon" aria-hidden="true"></span>
+        <span class="damage-progress" id="damage-meter" role="meter" aria-label="Vehicle condition" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i>
+        </span>
+        <small id="damage" class="sr-only">100%</small>
+      </section>
+      <section class="equipment" aria-label="Equipment">
+        <div id="loadout-status" class="loadout-status" role="status" hidden></div>
+        <button id="pulse" class="equipment-item" aria-label="Pulse" aria-describedby="pulse-charge pulse-status" title="Pulse (Q) · slows nearby rivals" disabled>
+          <img class="equipment-icon" src="./assets/scrapyard-pulse-icon.png" alt="" draggable="false"><span>Pulse <small id="pulse-status">Ready</small></span><strong id="pulse-charge">3</strong><kbd>Q</kbd>
+        </button>
+        <button id="smoke" class="equipment-item" aria-label="Smoke" aria-describedby="smoke-charge smoke-status" title="Smoke (E) · slows rivals in its cloud" disabled>
+          <img class="equipment-icon" src="./assets/scrapyard-smoke-icon.png" alt="" draggable="false"><span>Smoke <small id="smoke-status">Ready</small></span><strong id="smoke-charge">2</strong><kbd>E</kbd>
+        </button>
+        <button id="guard" class="equipment-item" aria-label="Guard" aria-describedby="guard-charge guard-status" title="Guard (F) · temporarily reduces collision damage" disabled>
+          <img class="equipment-icon" src="./assets/scrapyard-guard-icon.png" alt="" draggable="false"><span>Guard <small id="guard-status">Ready</small></span><strong id="guard-charge">1</strong><kbd>F</kbd>
+        </button>
+      </section>
+      <button class="boost" id="boost" data-input="boost" type="button" aria-label="Hold to boost while accelerating" title="Hold Shift while accelerating" disabled>
+        <span class="boost-label"><i aria-hidden="true"></i> Boost <kbd>Shift</kbd></span>
+        <span id="boost-pips" class="boost-pips" role="meter" aria-label="Boost charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></span>
+        <span id="boost-charge" class="sr-only">100%</span>
+      </button>
+      <section class="telemetry" aria-label="Vehicle instruments">
+        <div class="dial">
+          <div class="dial-ticks" aria-hidden="true"></div>
+          <div id="dial-needle" aria-hidden="true"></div>
+          <div class="dial-readout"><output id="speed" aria-label="Speed in kilometres per hour" aria-live="off">000</output><small>KM/H</small></div>
+          <span id="gear" aria-label="Gear">N</span>
+          <div class="tach" aria-hidden="true"><i id="rpm"></i></div>
+        </div>
+      </section>
+      <div class="touch" aria-label="Touch driving controls">
+        <div><button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button></div>
+        <div><button data-input="brake" aria-label="Brake or reverse">Brake</button><button class="gas" data-input="gas" aria-label="Accelerate">Gas</button></div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

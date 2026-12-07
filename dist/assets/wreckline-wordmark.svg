@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 422 48">
+  <title>Wreckline</title>
+  <g fill="#ffbd24">
+    <path d="M9 6h10L9 23H0zm14 0h10L18 32l-5-9zm14 0h10L27 42l-6-8z"/>
+    <path d="M40 27h9l-8 15h-9z"/>
+  </g>
+  <g fill="#fff1dd" transform="translate(66 6) skewX(-10)">
+    <path d="M0 0h8l4 24 8-24h8l8 24 5-24h8L40 36h-8l-8-23-8 23H8z"/>
+    <path transform="translate(55)" fill-rule="evenodd" d="M0 0h25l7 7v11l-7 6 9 12H23l-8-11H9v11H0zm9 8v9h12l2-2v-5l-2-2z"/>
+    <path transform="translate(96)" d="M0 0h29v8H9v6h17v8H9v6h20v8H0z"/>
+    <path transform="translate(132)" d="M7 0h19l7 7v4h-9v-1l-2-2H11l-2 2v16l2 2h11l2-2v-1h9v4l-7 7H7l-7-7V7z"/>
+    <path transform="translate(173)" d="M0 0h9v15L23 0h11L18 17l17 19H23L9 21v15H0z"/>
+    <path transform="translate(216)" d="M0 0h9v28h18v8H0z"/>
+    <path transform="translate(251)" d="M0 0h9v36H0z"/>
+    <path transform="translate(269)" d="M0 0h9l16 22V0h9v36h-9L9 14v22H0z"/>
+    <path transform="translate(312)" d="M0 0h29l-4 8H9v6h17v8H9v6h20l-4 8H0z"/>
+  </g>
+</svg>

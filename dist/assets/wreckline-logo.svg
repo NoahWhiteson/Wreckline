@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 628 104" role="img" aria-labelledby="brand-title">
+  <title id="brand-title">Wreckline</title>
+  <g fill="#efb84b">
+    <path d="M20 11h83l10 12-18 60-12 10H2l-2-12L18 20z"/>
+    <path d="M112 68h13l-8 25h-13zM120 42h11l-6 19h-12z"/>
+  </g>
+  <path fill="#1a1b18" d="M26 29h12l-1 32 15-32h13l-1 32 15-32h14L66 75H53l1-27-14 27H26z"/>
+  <path fill="#fae5a8" d="M23 15h77l3 4H22z"/>
+  <g transform="translate(151 24) skewX(-13)" fill="#f1e9d8">
+    <path d="M0 0h14l4 33L29 0h14l5 33L59 0h15L55 54H40l-6-33-11 33H9z"/>
+    <path fill-rule="evenodd" transform="translate(78)" d="M0 0h38l8 8v18l-6 7-7 1 14 20H28L16 36h-2v18H0zm14 11v14h15l3-3v-8l-3-3z"/>
+    <path transform="translate(131)" d="M0 0h40v12H14v9h22v12H14v9h26v12H0z"/>
+    <path transform="translate(179)" d="M8 0h31l8 8v10H33v-4l-2-2H17l-3 3v24l3 3h14l2-2v-5h14v11l-8 8H8l-8-8V8z"/>
+    <path transform="translate(233)" d="M0 0h14v21L32 0h18L27 27l24 27H33L14 32v22H0z"/>
+    <g fill="#efb84b">
+      <path transform="translate(292)" d="M0 0h14v41h25v13H0z"/>
+      <path transform="translate(338)" d="M0 0h14v54H0z"/>
+      <path transform="translate(361)" d="M0 0h15l19 30V0h14v54H33L14 25v29H0z"/>
+      <path transform="translate(417)" d="M0 0h42l-4 12H14v9h22v12H14v9h28l-4 12H0z"/>
+      <path d="M290 60h168l-4 4H287z"/>
+    </g>
+  </g>
+</svg>

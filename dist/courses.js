@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {saveGameSettings} from './game-settings.js';
 
 export const TILE_SPAN=480;
 const GRID=241;
@@ -9,10 +10,10 @@ const STEP=TILE_SPAN/EDGE;
 const courses={
   basin:{
     name:'Red Basin',mesh:'dunes',race:600,start:[10,30],grip:1,weight:1,
-    dust:1.0,dustColor:[1,1,1],terrain:['.56,.126,.031','.73,.206,.054'],
-    rock:['.222,.039,.029','.60,.184,.092'],fog:0xc99587,density:.0036,
-    sunlight:0xffdfbd,skyLight:0xd8d6fb,bounce:0xaf452c,sunPower:3.6,skyPower:.95,
-    sky:['.67,.413,.337','.137,.151,.315','.071,.102,.241'],reflection:1,landform:[1,1,1]
+    dust:1.18,dustColor:[1.24,1.17,1.07],terrain:['.56,.126,.031','.73,.206,.054'],
+    rock:['.222,.039,.029','.60,.184,.092'],fog:0xd7a990,density:.0032,
+    sunlight:0xffdfb4,skyLight:0xbccfff,bounce:0xc67c47,sunPower:3.78,skyPower:1.14,
+    sky:['.60,.399,.304','.092,.219,.438','.052,.158,.385'],reflection:1,landform:[1,1,1]
   },
   salt:{
     name:'Silver Salt Flats',mesh:'salt-flat',race:700,start:[10,31],grip:1.24,weight:.70,
@@ -27,6 +28,13 @@ const courses={
     rock:['.037,.031,.056','.224,.119,.104'],fog:0x8d7380,density:.0039,
     sunlight:0xffad6d,skyLight:0xaaa3f2,bounce:0x653940,sunPower:3.45,skyPower:1.39,
     sky:['.79,.35,.28','.16,.13,.34','.058,.063,.18'],reflection:.76,landform:[1.14,1.45,1.10]
+  },
+  grass:{
+    name:'Highfield Grasslands',mesh:'grasslands',race:650,start:[10,19],grip:1.07,weight:.86,
+    dust:.67,dustColor:[1.24,1.49,1.65],terrain:['.088,.38,.010','.218,.62,.019'],
+    fog:0x81dcf4,density:.0031,
+    sunlight:0xfffacb,skyLight:0x7d9dfc,bounce:0x64a64f,sunPower:3.55,skyPower:1.16,
+    sky:['.012,.68,.89','.001,.55,.86','.002,.37,.76'],reflection:.70
   }
 };
 
@@ -39,9 +47,13 @@ export const mode=endless?'endless':'sprint';
 export function setupCourseControls() {
   const mapChoice=document.querySelector('#map');
   const modeChoice=document.querySelector('#mode');
+  const viewport=document.querySelector('#sim');
+  viewport.dataset.course=map;
+  viewport.dataset.mode=mode;
   mapChoice.value=map;
   modeChoice.value=mode;
   const switchCourse=()=>{
+    saveGameSettings({map:mapChoice.value,mode:modeChoice.value});
     const url=new URL(location.href);
     url.searchParams.set('map',mapChoice.value);
     url.searchParams.set('mode',modeChoice.value);
@@ -51,14 +63,7 @@ export function setupCourseControls() {
   modeChoice.addEventListener('change',switchCourse);
   const label=endless?'Endless':'Sprint';
   document.querySelector('#course-name').textContent=course.name+' · '+label;
-  document.title='Red Basin | '+course.name+' '+label;
-  if(endless){
-    document.querySelector('#position-caption').textContent='MODE';
-    document.querySelector('#distance-caption').textContent='DISTANCE';
-    document.querySelector('#position').textContent='Endless';
-    document.querySelector('#distance').textContent='0 m';
-    document.querySelector('.race-progress').hidden=true;
-  }
+  document.title='Wreckline | '+course.name+' '+label;
 }
 
 export function createSurfaceHeight(geometry) {
